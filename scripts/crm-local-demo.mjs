@@ -70,7 +70,7 @@ const api = createServer(async (req, res) => {
 await new Promise((resolve, reject) => { api.once("error", reject);api.listen(apiPort, "127.0.0.1", resolve); });
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(PATH|SystemRoot|WINDIR|TEMP|TMP|USERPROFILE|LOCALAPPDATA|APPDATA|ProgramFiles|ProgramFiles\(x86\)|ComSpec|PATHEXT)$/i.test(k)));
 Object.assign(env, { NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_CRM_DEMO: "synthetic-loopback", NEXT_PUBLIC_SUPABASE_URL: apiOrigin, NEXT_PUBLIC_SUPABASE_ANON_KEY: "synthetic-local-fixture-only", NEXT_PUBLIC_SITE_URL: origin, VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "local/crm-demo" });
-const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", String(nextPort)], { env, stdio: ["ignore", "pipe", "pipe"] });
+const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", ...(process.argv.includes("--webpack") ? ["--webpack"] : []), "--hostname", "127.0.0.1", "--port", String(nextPort)], { env, stdio: ["ignore", "pipe", "pipe"] });
 child.stdout.on("data", d => process.stdout.write(d));child.stderr.on("data", d => process.stderr.write(d));
 const front = createServer((req, res) => {
   const upstream = request({ hostname: "127.0.0.1", port: nextPort, path: req.url, method: req.method, headers: req.headers }, response => {

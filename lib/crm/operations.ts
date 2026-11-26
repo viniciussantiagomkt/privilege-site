@@ -34,13 +34,19 @@ export function inAgendaPeriod(when: string, period: AgendaPeriod, now = new Dat
   const last = new Date(now); last.setUTCDate(last.getUTCDate() + 7);
   return day(new Date(timestamp)) >= day(now) && day(new Date(timestamp)) <= day(last);
 }
-export interface PortfolioFilters { city: string; category: string; maxPrice: string; bedrooms: string; available: boolean }
-export const EMPTY_PORTFOLIO_FILTERS: PortfolioFilters = { city: "", category: "", maxPrice: "", bedrooms: "", available: false };
+export interface PortfolioFilters { city: string; category: string; minPrice?: string; maxPrice: string; bedrooms: string; available: boolean }
+export const EMPTY_PORTFOLIO_FILTERS: PortfolioFilters = { city: "", category: "", minPrice: "", maxPrice: "", bedrooms: "", available: false };
+export function portfolioBudgetValid(f: Pick<PortfolioFilters, "minPrice" | "maxPrice">) {
+  for (const value of [f.minPrice, f.maxPrice]) if (value && (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > Number.MAX_SAFE_INTEGER)) return false;
+  return !f.minPrice || !f.maxPrice || Number(f.minPrice) <= Number(f.maxPrice);
+}
 export function filterPortfolio(rows: CrmProperty[], f: PortfolioFilters) {
+  if (!portfolioBudgetValid(f)) return [];
   return rows.filter(p => {
     const price = getPropertyNumericPrice(p.price);
     return !p.deleted_at && (!f.city || normalizeText(p.city || "") === normalizeText(f.city)) &&
       (!f.category || normalizeText(p.category) === normalizeText(f.category)) &&
+      (!f.minPrice || (price !== null && price > 0 && price >= Number(f.minPrice))) &&
       (!f.maxPrice || (price !== null && price > 0 && price <= Number(f.maxPrice))) &&
       (!f.bedrooms || (p.bedrooms !== null && p.bedrooms >= Number(f.bedrooms))) &&
       (!f.available || p.status === "ativo");
