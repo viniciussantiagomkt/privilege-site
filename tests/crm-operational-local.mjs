@@ -1663,6 +1663,10 @@ try {
     const row=(await actor("a","select notes,interest_profile from clients where id=$1",[own.id]))[0];
     assert.equal(row.notes,"edited"); assert.deepEqual(row.interest_profile,{purpose:"compra"});
   });
+  if (process.env.CRM_PREVIEW_GATE_TEST === "1") {
+    const { runPreviewGate } = await import("./crm-preview-gate-scenarios.mjs");
+    await runPreviewGate({ db, check, ids });
+  }
 } catch (e) {
   results.push({
     name: "suite infrastructure/fixture",
@@ -1693,7 +1697,7 @@ writeFileSync(
   JSON.stringify(report, null, 2) + "\n",
 );
 console.log(report.summary);
-if (surfaceRehearsal) {
+if (surfaceRehearsal && process.env.CRM_PREVIEW_GATE_TEST !== "1") {
   surfaceRehearsal.checks = results.filter(r => r.name.startsWith("surface:"));
   surfaceRehearsal.summary = report.summary;
   writeFileSync("tests/security/crm-integrated-surface-rehearsal-20261126.json", JSON.stringify(surfaceRehearsal, null, 2) + "\n");

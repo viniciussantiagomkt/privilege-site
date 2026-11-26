@@ -1,6 +1,7 @@
 "use client";
 
 import NextImage from "next/image";
+import { restrictedCrmPreview } from "@/lib/crm/preview-policy";
 import {
   ChangeEvent,
   DragEvent,
@@ -349,6 +350,7 @@ export function PropertyForm({
   }
 
   async function uploadFiles(files: File[]) {
+    if (restrictedCrmPreview) return;
     if (!files.length) return;
 
     setUploading(true);
@@ -418,16 +420,16 @@ export function PropertyForm({
       area: form.area || "",
       featured: form.featured,
       minha_casa_minha_vida: Boolean(form.minha_casa_minha_vida),
-      images: imageUrls,
-      main_image_url: imageUrls[0] ?? null,
-      videos: videoUrls,
-      video_url: videoUrls[0] ?? form.video_url ?? null,
-      virtual_tour_url: form.virtual_tour_url || null,
+      images: restrictedCrmPreview ? initialForm.images : imageUrls,
+      main_image_url: restrictedCrmPreview ? initialForm.main_image_url : imageUrls[0] ?? null,
+      videos: restrictedCrmPreview ? initialForm.videos : videoUrls,
+      video_url: restrictedCrmPreview ? initialForm.video_url : videoUrls[0] ?? form.video_url ?? null,
+      virtual_tour_url: restrictedCrmPreview ? initialForm.virtual_tour_url : form.virtual_tour_url || null,
       broker_id: form.broker_id || null,
       meta_title: form.meta_title || form.title,
       meta_description: form.meta_description || form.description.slice(0, 160),
       keywords: form.keywords ?? [],
-      og_image: form.og_image || imageUrls[0] || null,
+      og_image: restrictedCrmPreview ? initialForm.og_image : form.og_image || imageUrls[0] || null,
       whatsapp: form.whatsapp || null,
       external_url: form.external_url || null,
     };
@@ -493,7 +495,7 @@ export function PropertyForm({
       const savedProperty = data as Property;
       setForm(current => ({ ...current, ...savedProperty }));
 
-      const { error: mediaError } = await supabase.rpc("crm_save_property_media", {
+      const { error: mediaError } = restrictedCrmPreview ? { error: null } : await supabase.rpc("crm_save_property_media", {
         target_property_id: savedProperty.id,
         image_urls: imageUrls,
         video_urls: videoUrls,
@@ -843,7 +845,7 @@ export function PropertyForm({
         </div>
       </section>
 
-      <section className="rounded-[24px] border border-white/10 bg-white/[0.04] p-5 md:rounded-[28px] md:p-6">
+      {restrictedCrmPreview ? <p role="status">Alteração de mídia indisponível neste ambiente de testes. As imagens existentes serão preservadas.</p> : <section className="rounded-[24px] border border-white/10 bg-white/[0.04] p-5 md:rounded-[28px] md:p-6">
         <div className="flex items-center gap-3 mb-6">
           <ImagePlus className="h-5 w-5 text-[#72A3BF]" />
           <h3 className="text-xl font-bold md:text-2xl">Mídia do imóvel</h3>
@@ -936,8 +938,7 @@ export function PropertyForm({
             className="admin-input min-h-28 p-5"
           />
         </Field>
-      </section>
-
+      </section>}
       {!compact && (
         <section className="rounded-[24px] border border-white/10 bg-white/[0.04] p-5 md:rounded-[28px] md:p-6">
           <h3 className="mb-6 text-xl font-bold md:text-2xl">SEO e comercial</h3>

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { restrictedCrmPreview } from "@/lib/crm/preview-policy";
 import { useRouter } from "next/navigation";
 import { useState, type KeyboardEvent } from "react";
 import {
@@ -51,7 +52,9 @@ export function BrokerWorkspace() {
 function MyWork() {
   const ctx = useWorkspace();
   const router = useRouter();
-  const tab = workTab(new URLSearchParams(ctx.routeSearch).get("aba"));
+  const requestedTab = workTab(new URLSearchParams(ctx.routeSearch).get("aba"));
+  const tab = restrictedCrmPreview && requestedTab === "negocios" ? "hoje" : requestedTab;
+  const visibleTabs = WORK_TABS.filter(t => !restrictedCrmPreview || t.id !== "negocios");
   const [selections, setSelections] = useState<
     Partial<Record<WorkTab, { kind: WorkKind; id: number }>>
   >({});
@@ -74,15 +77,15 @@ function MyWork() {
     router.replace(`/admin/meu-trabalho?aba=${next}`, { scroll: false });
   function tabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next = index;
-    if (event.key === "ArrowRight") next = (index + 1) % WORK_TABS.length;
+    if (event.key === "ArrowRight") next = (index + 1) % visibleTabs.length;
     else if (event.key === "ArrowLeft")
-      next = (index + WORK_TABS.length - 1) % WORK_TABS.length;
+      next = (index + visibleTabs.length - 1) % visibleTabs.length;
     else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = WORK_TABS.length - 1;
+    else if (event.key === "End") next = visibleTabs.length - 1;
     else return;
     event.preventDefault();
-    goTab(WORK_TABS[next].id);
-    document.getElementById(`work-tab-${WORK_TABS[next].id}`)?.focus();
+    goTab(visibleTabs[next].id);
+    document.getElementById(`work-tab-${visibleTabs[next].id}`)?.focus();
   }
   const close = () =>
     setSelections((current) => ({ ...current, [tab]: undefined }));
@@ -118,7 +121,7 @@ function MyWork() {
                     }
                   }}
                 >
-                  {ADD_ACTIONS.map((a) =>
+                  {ADD_ACTIONS.filter(a => !restrictedCrmPreview || a.kind !== "proposal").map((a) =>
                     a.kind === "contact" ? (
                       <button
                         key={a.kind}
@@ -156,7 +159,7 @@ function MyWork() {
         role="tablist"
         aria-label="Áreas do Meu Trabalho"
       >
-        {WORK_TABS.map((t, index) => {
+        {visibleTabs.map((t, index) => {
           const Icon = TAB_ICONS[index];
           return (
             <button

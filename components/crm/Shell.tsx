@@ -2,6 +2,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { restrictedCrmPreview } from "@/lib/crm/preview-policy";
 import { Fragment, useState, type ReactNode } from "react";
 import {
   LayoutDashboard,
@@ -131,7 +132,7 @@ export function CrmShell({ children }: { children: ReactNode }) {
         <nav aria-label="Navegação CRM">
           {NAV_GROUPS.map(group => <Fragment key={group.label}>
           <p className="crm-nav-group">{group.label}</p>
-          {group.paths.map(href => NAV.find(n => n.href === href)!).filter(n=>n.href!=="/admin/analytics"||ctx.operations).map((n) => (
+          {group.paths.map(href => NAV.find(n => n.href === href)!).filter(n => !restrictedCrmPreview || ["/admin", "/admin/meu-trabalho", "/admin/leads", "/admin/imoveis", "/admin/contatos", "/admin/agenda"].includes(n.href)).filter(n=>n.href!=="/admin/analytics"||ctx.operations).map((n) => (
             <Link
               key={n.href}
               href={n.href}
