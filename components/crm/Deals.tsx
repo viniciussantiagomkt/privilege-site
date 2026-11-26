@@ -1,5 +1,6 @@
 "use client";
 import { SaleReview } from "./SaleReview";
+import { AgendaEditor } from "./AgendaEditor";
 import { useState } from "react";
 import { useEntityIntent } from "./useEntityIntent";
 import { Handshake, FileText, Wallet, TrendingUp } from "lucide-react";
@@ -37,9 +38,18 @@ export function Deals() {
     Proposal | Negotiation | Sale | null
   >(null);
   const [status, setStatus] = useState("");
+  const [proposalSeed, setProposalSeed] = useState<number | null>(null);
+  const [returnClient, setReturnClient] = useState<number | null>(null);
+  function openNegotiation(proposal: Proposal) {
+    const existing = ctx.data.negotiations.find(n => n.proposal_id === proposal.id && ["aberta", "em_andamento"].includes(n.status));
+    setSelected(existing || null);
+    setProposalSeed(proposal.id);
+    setTab("negotiations");
+    setForm("negotiation");
+  }
   useEntityIntent({
     "new:proposal": () => { setSelected(null); setTab("proposals"); setForm("proposal"); return true; },
-    "new:negotiation": () => { setSelected(null); setTab("negotiations"); setForm("negotiation"); return true; },
+    "new:negotiation": () => { setSelected(null); setProposalSeed(null); setTab("negotiations"); setForm("negotiation"); return true; },
     proposal: (id) => { const row = ctx.data.proposals.find(p => p.id === id); if (!row) return false; setSelected(row); setTab("proposals"); setForm("proposal"); return true; },
     negotiation: (id) => { const row = ctx.data.negotiations.find(n => n.id === id); if (!row) return false; setSelected(row); setTab("negotiations"); setForm("negotiation"); return true; },
   });
@@ -91,7 +101,7 @@ export function Deals() {
             value:
               selected && "proposal_id" in selected
                 ? selected.proposal_id
-                : null,
+                : proposalSeed,
             options: ctx.data.proposals.map((p) => ({
               value: p.id,
               label: `#${p.id} · ${ctx.data.clients.find((c) => c.id === p.client_id)?.name || "Cliente"} · ${money(p.value)}`,
@@ -153,8 +163,11 @@ export function Deals() {
         ];
   async function save(f: FormData) {
     if (form === "negotiation") {
+      const proposalId = numberId(f, "proposal_id");
+      if (!ctx.data.proposals.some(p => p.id === proposalId)) throw new Error("Proposta indisponível nesta carteira.");
+      if (!selected && ctx.data.negotiations.some(n => n.proposal_id === proposalId && ["aberta", "em_andamento"].includes(n.status))) throw new Error("Esta proposta já possui uma negociação em andamento. Abra a negociação existente.");
       const payload = {
-        proposal_id: numberId(f, "proposal_id"),
+        proposal_id: proposalId,
         notes: optional(f, "notes"),
       };
       return ctx.run(() =>
@@ -201,6 +214,7 @@ export function Deals() {
               secondary
               onClick={() => {
                 setSelected(null);
+                setProposalSeed(null);
                 setForm("negotiation");
               }}
             >
@@ -372,6 +386,10 @@ export function Deals() {
                         >
                           Editar proposta
                         </button>
+                        <button className="crm-link-button" disabled={ctx.busy || ["recusada", "cancelada"].includes(p.status)} onClick={() => openNegotiation(p)}>
+                          {ctx.data.negotiations.some(n => n.proposal_id === p.id && ["aberta", "em_andamento"].includes(n.status)) ? "Abrir negociação" : "Negociar proposta"}
+                        </button>
+                        {p.client_id && ctx.data.clients.some(c => c.id === p.client_id) && <button className="crm-link-button" onClick={() => setReturnClient(p.client_id)}>Agendar retorno</button>}
                       </td>
                     </tr>
                   ))
@@ -430,6 +448,7 @@ export function Deals() {
                             >
                               Condições
                             </button>
+                            {p?.client_id && ctx.data.clients.some(c => c.id === p.client_id) && <button className="crm-link-button" onClick={() => setReturnClient(p.client_id)}>Agendar retorno</button>}
                           </td>
                         </tr>
                       );
@@ -490,6 +509,9 @@ export function Deals() {
           )}
         </div>
       </SectionState>
+      {returnClient !== null && <Modal title="Agendar retorno da negociação" onClose={() => setReturnClient(null)}>
+        <AgendaEditor mode="task" clientSeed={returnClient} onClose={() => setReturnClient(null)} />
+      </Modal>}
       {form && (
         <Modal
           title={`${selected ? "Editar" : "Nova"} ${form === "proposal" ? "proposta" : form === "negotiation" ? "negociação" : "venda"}`}
