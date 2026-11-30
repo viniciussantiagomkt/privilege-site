@@ -1,0 +1,1040 @@
+{
+  "date": "2026-11-30T18:04:25.458Z",
+  "source": "authenticated official Vercel CLI 65.11.0 env ls --json",
+  "project": "privilege-site",
+  "team": "viniciussantiagomkts-projects",
+  "count": 127,
+  "variables": [
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-stage03f-controlled-fixes-20261109",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-stage03f-controlled-fixes-20261109",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "GA4_PROPERTY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "GA4_SERVICE_ACCOUNT_JSON",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-broker-quick-service-20261104",
+      "type": "encrypted"
+    },
+    {
+      "key": "GA4_SERVICE_ACCOUNT_JSON",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "GA4_PROPERTY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-broker-workspace-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-performance-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-performance-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-performance-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-performance-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-performance-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-performance-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-performance-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-performance-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-performance-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-performance-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-click-tracking-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-click-tracking-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-click-tracking-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-click-tracking-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-click-tracking-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-click-tracking-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-click-tracking-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-click-tracking-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-click-tracking-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-click-tracking-20261103",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "GA4_SERVICE_ACCOUNT_JSON",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": null,
+      "type": "sensitive"
+    },
+    {
+      "key": "GA4_SERVICE_ACCOUNT_JSON",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "sensitive"
+    },
+    {
+      "key": "GA4_PROPERTY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-site-analytics-20261030",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-landing-20261030",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-landing-20261030",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-landing-20261030",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-landing-20261030",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-landing-20261030",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-landing-20261030",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-landing-20261030",
+      "type": "plain"
+    },
+    {
+      "key": "LEAD_WEBHOOK_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-landing-20261030",
+      "type": "plain"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-landing-20261030",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-landing-20261030",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-ads-sync-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-ads-sync-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-ads-sync-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-ads-sync-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-ads-sync-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-ads-sync-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-ads-sync-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "LEAD_WEBHOOK_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-ads-sync-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-ads-sync-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-ads-sync-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-attribution-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-attribution-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-attribution-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-attribution-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-attribution-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-attribution-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-attribution-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "LEAD_WEBHOOK_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-attribution-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-attribution-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-campaign-attribution-20261029",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-marketing-notifications-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-marketing-notifications-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-marketing-notifications-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-marketing-notifications-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-marketing-notifications-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-marketing-notifications-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-marketing-notifications-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "LEAD_WEBHOOK_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-marketing-notifications-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-marketing-notifications-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-diagnosis-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-diagnosis-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-diagnosis-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-diagnosis-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-diagnosis-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-diagnosis-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-diagnosis-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "LEAD_WEBHOOK_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-diagnosis-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-diagnosis-20261019",
+      "type": "plain"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-20261013",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-20261013",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-20261013",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GTM_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-20261013",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-20261013",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-20261013",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-20261013",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-integration-security-20261013",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-staging-audit-20261008",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-staging-audit-20261008",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-staging-audit-20261008",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-staging-audit-20261008",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-staging-audit-20261008",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-staging-audit-20261008",
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "preview"
+      ],
+      "gitBranch": "work/crm-staging-audit-20261008",
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+      "target": [
+        "production",
+        "preview",
+        "development"
+      ],
+      "gitBranch": null,
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_CLARITY_ID",
+      "target": [
+        "development",
+        "preview",
+        "production"
+      ],
+      "gitBranch": null,
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_META_PIXEL_ID",
+      "target": [
+        "development",
+        "preview",
+        "production"
+      ],
+      "gitBranch": null,
+      "type": "encrypted"
+    },
+    {
+      "key": "NEXT_PUBLIC_GA4_ID",
+      "target": [
+        "development",
+        "preview",
+        "production"
+      ],
+      "gitBranch": null,
+      "type": "encrypted"
+    },
+    {
+      "key": "LEAD_WEBHOOK_SECRET",
+      "target": [
+        "production",
+        "preview",
+        "development"
+      ],
+      "gitBranch": null,
+      "type": "encrypted"
+    }
+  ],
+  "valuesNotExported": true,
+  "metadataKeys": [
+    "envs"
+  ],
+  "warning": "Existence/scope inventory only. Values and effective build configuration require separate validation."
+}

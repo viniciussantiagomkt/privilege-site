@@ -5,12 +5,50 @@ set local lock_timeout='5s';
 set local statement_timeout='30s';
 
 -- Never change managed owners or elevate the executing role to make this pass.
-do $$ begin
+do $$
+declare policy_grants jsonb; delegated boolean := false;
+begin
+ -- Only a registered, administrator-controlled Supautils GUC is evidence.
+ -- An arbitrary custom setting with the same name must never authorize DDL.
+ if exists(select 1 from pg_settings where name='supautils.policy_grants'
+           and context='sighup' and vartype='string' and not pending_restart) then
+   begin
+     select setting::jsonb into policy_grants from pg_settings
+       where name='supautils.policy_grants';
+   exception when invalid_text_representation then
+     raise exception 'Malformed Supautils policy delegation' using errcode='42501';
+   end;
+   if jsonb_typeof(policy_grants) is distinct from 'object' then
+     raise exception 'Malformed Supautils policy delegation' using errcode='42501';
+   end if;
+   if jsonb_typeof(policy_grants -> current_user)='array' then
+     delegated := (policy_grants -> current_user) ? 'storage.objects'
+       and not exists(select 1 from jsonb_array_elements(policy_grants -> current_user) v
+                      where jsonb_typeof(v) <> 'string');
+   end if;
+ end if;
  if not exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
    where n.nspname='storage' and c.relname='objects' and c.relrowsecurity
+   and has_schema_privilege(current_user,n.oid,'USAGE')
    and (pg_has_role(current_user,c.relowner,'USAGE') or
-        (select rolsuper from pg_roles where rolname=current_user))) then
+        (select rolsuper from pg_roles where rolname=current_user) or delegated)) then
    raise exception 'Authorized Storage policy executor required' using errcode='42501';
+ end if;
+ -- Policy delegation applies ONLY to Storage policies, not other DDL or REVOKE.
+ if not has_schema_privilege(current_user,'public','USAGE') or
+    not has_language_privilege(current_user,'plpgsql','USAGE') or
+    not has_schema_privilege(current_user,'crm_private','CREATE') or
+    not has_schema_privilege(current_user,'crm_private','USAGE') or
+    (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+     where n.nspname='public' and c.relname in ('properties','property_images','property_videos',
+       'asset_versions','asset_relations','proposals','negotiations','sales','sale_confirmations')
+       and pg_has_role(current_user,c.relowner,'USAGE')) <> 9 or
+    exists(select 1 from unnest(array[
+      'public.crm_review_sale(bigint,integer,text,text)', 'public.crm_sale_review_queue()',
+      'public.crm_management_metrics(integer)', 'public.crm_save_property_media(bigint,text[],text[])'
+    ]) signature left join pg_proc p on p.oid=to_regprocedure(signature)
+    where p.oid is null or not pg_has_role(current_user,p.proowner,'USAGE')) then
+   raise exception 'Independent authorization for public DDL and function ACLs required' using errcode='42501';
  end if;
  if (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
      where n.nspname='public' and c.relname in ('proposals','negotiations','sales','sale_confirmations')

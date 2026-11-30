@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
 export async function runPreviewGate({ db, check, ids }) {
+  const { runPreviewGuardScenarios } = await import("./crm-preview-guard-scenarios.mjs");
+  await runPreviewGuardScenarios({ db, check });
   const sql = readFileSync("supabase/proposed/20261126200403_crm_restricted_preview_capabilities.sql", "utf8");
   const body = sql.replace(/^begin;$/m, "").replace(/^commit;$/m, "");
   // A single enclosing transaction proves reversible DDL without publishing a rollback
@@ -39,13 +41,13 @@ export async function runPreviewGate({ db, check, ids }) {
       assert.equal((await as("a", "insert into storage.objects(bucket_id,name) values('crm-property-images',$1) returning name", [path])).length, 1);
     });
     await check("preview: executor without Storage ownership is rejected before DDL", async () => {
-      const guard = body.match(/do \$\$ begin[\s\S]*?end \$\$;/)?.[0];
+      const guard = body.match(/do \$\$[\s\S]*?end \$\$;/)?.[0];
       assert.ok(guard);
       await assert.rejects(as("a", guard), e => e.code === "42501");
     });
     await check("preview: business RLS drift aborts instead of accepting an ineffective policy", async () => {
       await db.exec("savepoint rls_drift; alter table public.proposals disable row level security");
-      try { await assert.rejects(db.query(body.match(/do \$\$ begin[\s\S]*?end \$\$;/)[0]), e => e.code === "55000"); }
+      try { await assert.rejects(db.query(body.match(/do \$\$[\s\S]*?end \$\$;/)[0]), e => e.code === "55000"); }
       finally { await db.exec("rollback to savepoint rls_drift; release savepoint rls_drift"); }
     });
     await db.exec(body);
