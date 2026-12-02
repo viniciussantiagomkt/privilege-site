@@ -20,12 +20,12 @@ export function PortfolioFiltersBar({ rows, value, onChange }: { rows: CrmProper
       if (!e.target.value || unavailable) return;
       try {
         onChange(propertyMatchFilters(ctx.data.clients, ctx.userId, Number(e.target.value)));
-        ctx.setNotice({ text: "Filtros preenchidos pelo perfil. Revise os critérios; somente imóveis carregados são filtrados.", error: false });
+        ctx.setNotice({ text: "Critérios atualizados.", error: false });
       } catch (error) {
         ctx.setNotice({ text: error instanceof Error ? error.message : "Perfil indisponível.", error: true });
       }
     }}><option value="">{unavailable ? "Dados indisponíveis ou carregando" : clients.length ? "Aplicar perfil…" : "Nenhum cliente próprio com perfil carregado"}</option>{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-    <p style={{ gridColumn: "1 / -1" }}>Alcance: somente registros carregados, não toda a carteira. Perfil aplica cidade, categoria conhecida, orçamento e quartos; substitui os filtros abaixo. Finalidade, bairros, vagas, preferências e condições de pagamento não são aplicados. Não verifica financiamento ou Minha Casa Minha Vida.</p>
+    <p style={{ gridColumn: "1 / -1", fontSize: 12 }} title="Critérios: cidade, tipo conhecido, orçamento e quartos. Finalidade, bairros, vagas e condições de pagamento não fazem parte destes filtros. Não há avaliação de financiamento ou Minha Casa Minha Vida.">Busca: somente registros carregados.</p>
     <label>Cidade<select value={value.city} onChange={e => onChange({ ...value, city: e.target.value })}><option value="">Todas</option>{cities.map(c => <option key={c}>{c}</option>)}</select></label>
     <label>Categoria<select value={value.category} onChange={e => onChange({ ...value, category: e.target.value })}><option value="">Todas</option>{categories.map(c => <option key={c}>{c}</option>)}</select></label>
     <label>Valor mínimo (R$)<input type="number" min="0" step="1000" value={value.minPrice || ""} placeholder="Sem mínimo" onChange={e => onChange({ ...value, minPrice: e.target.value })} /></label>
