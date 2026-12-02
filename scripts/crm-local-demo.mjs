@@ -41,6 +41,13 @@ const api = createServer(async (req, res) => {
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     const rpc = url.pathname.split("/").at(-1);
     if (rpc === "current_user_role") return send(profile.role);
+    if (rpc === "crm_eligible_brokers") return send(data.brokers.filter(b => b.active && ["broker", "corretor"].includes(b.role)));
+    if (rpc === "crm_save_property_media") {
+      const row = scoped("properties", profile).find(p => p.id === Number(body.target_property_id));
+      const same = (a, b) => Array.isArray(a) && JSON.stringify(a) === JSON.stringify(b || []);
+      return row && same(body.image_urls, row.images) && same(body.video_urls, row.videos)
+        ? send(null) : send({ code: "42501", message: "Local fixtures preserve existing media only" }, 403);
+    }
     if (rpc === "crm_unread_notification_count") return send(0);
     if (rpc === "crm_management_metrics") return send({ leads: 0, active_leads: 0, queue: 0, converted: 0, sales: 0, volume: 0, brokers: [] });
     // Unsupported writes never fall through to a real provider or report success.
@@ -49,6 +56,28 @@ const api = createServer(async (req, res) => {
   const table = url.pathname.split("/").at(-1);let rows = scoped(table, profile);
   for (const [field, condition] of url.searchParams) { if (condition.startsWith("eq.")) rows = rows.filter(r => String(r[field]) === condition.slice(3));if (condition === "is.null") rows = rows.filter(r => r[field] == null); }
   if (["POST", "PATCH"].includes(req.method)) {
+    if (table === "properties") {
+      const isNew = req.method === "POST";
+      const existing = !isNew && /^eq\.[1-9]\d*$/.test(url.searchParams.get("id") || "") && rows.length === 1 ? rows[0] : null;
+      if ((!isNew && !existing) || (body.broker_id && body.broker_id !== profile.id) ||
+          (body.owner_id && body.owner_id !== profile.id) || body.publish_on_site === true || body.presentation_enabled === true ||
+          Object.hasOwn(body, "deleted_at") || (body.workflow_status && body.workflow_status !== "rascunho")) return send({ code: "42501" }, 403);
+      if (typeof body.title !== "string" || !body.title.trim() || typeof body.location !== "string" || !body.location.trim()) return send({ code: "22023" }, 400);
+      if (["images", "videos"].some(field => Object.hasOwn(body, field) && (!Array.isArray(body[field]) || JSON.stringify(body[field]) !== JSON.stringify(existing?.[field] || [])))) return send({ code: "42501", message: "No media uploads in local fixtures" }, 403);
+      if (data.properties.some(p => p.slug === body.slug && p.id !== existing?.id)) return send({ code: "23505" }, 409);
+      if (isNew) {
+        const id = Math.max(0, ...data.properties.map(p => p.id)) + 1;
+        const row = { ...body, id, owner_id: profile.id, broker_id: body.broker_id || null, property_code: `DEMO-${String(id).padStart(2, "0")}`, workflow_status: "rascunho", publish_on_site: false, presentation_enabled: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null };
+        data.properties.push(row);rows = [row];
+      } else { Object.assign(existing, body, { updated_at: new Date().toISOString() });rows = [existing]; }
+    } else if (table === "crm_contact_links") {
+      if (req.method !== "POST" || body.relation !== "proprietario" || body.lead_id ||
+          !scoped("clients", profile).some(c => c.id === Number(body.contact_id) && ["proprietario", "ambos"].includes(c.contact_type)) ||
+          !scoped("properties", profile).some(p => p.id === Number(body.property_id))) return send({ code: "42501" }, 403);
+      if (data.crm_contact_links.some(r => r.contact_id === Number(body.contact_id) && r.property_id === Number(body.property_id))) return send({ code: "23505" }, 409);
+      const row = { id: Math.max(0, ...data.crm_contact_links.map(r => r.id)) + 1, contact_id: Number(body.contact_id), property_id: Number(body.property_id), lead_id: null, relation: "proprietario", created_at: new Date().toISOString() };
+      data.crm_contact_links.push(row);rows = [row];
+    } else {
     if (!["tasks", "visits"].includes(table)) return send({ code: "42501", message: "Only local agenda fixtures are writable" }, 403);
     if (body.broker_id && body.broker_id !== profile.id) return send({ code: "42501" }, 403);
     if (body.client_id && !scoped("clients", profile).some(c => c.id === Number(body.client_id))) return send({ code: "42501" }, 403);
@@ -62,6 +91,7 @@ const api = createServer(async (req, res) => {
       } else {
         const row = { ...body, id: Math.max(0, ...data[table].map(r => r.id)) + 1, broker_id: profile.id, status: table === "tasks" ? "pendente" : "agendada", created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null };data[table].push(row);rows = [row];
       }
+    }
     }
   } else if (!["GET", "HEAD"].includes(req.method)) return send({ code: "42501" }, 405);
   res.setHeader("Content-Range", rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0");
@@ -85,7 +115,7 @@ front.on("upgrade", (req, socket, head) => {
   upstream.on("error", () => socket.destroy());upstream.end();
 });
 await new Promise((resolve, reject) => { front.once("error", reject);front.listen(frontPort, "127.0.0.1", resolve); });
-console.log(`LOCAL SYNTHETIC CRM: ${origin}/login; account a@example.invalid; password demo-local-only; writes only tasks/visits in memory.`);
+console.log(`LOCAL SYNTHETIC CRM: ${origin}/login; account a@example.invalid; password demo-local-only; local agenda, draft properties and owner links in memory only.`);
 const stop = () => { process.stdin.pause();child.kill();api.close();front.close(); };
 process.on("SIGTERM", stop);process.on("SIGINT", stop);child.on("exit", () => { api.close();front.close(); });
 process.stdin.on("data", value => { if (String(value).trim() === "stop") stop(); });

@@ -36,6 +36,8 @@ interface PropertyFormProps {
   initialData?: Partial<Property> | null;
   onSaved?: (property: Property) => void;
   compact?: boolean;
+  capture?: boolean;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 interface GoogleGeocodeResult {
@@ -196,7 +198,10 @@ export function PropertyForm({
   initialData,
   onSaved,
   compact = false,
+  capture = false,
+  onBusyChange,
 }: PropertyFormProps) {
+  const [captureShort, setCaptureShort] = useState(capture);
   const initialForm = useMemo(
     () => ({
       ...emptyProperty,
@@ -221,6 +226,7 @@ export function PropertyForm({
   const [brokers, setBrokers] = useState<Broker[]>([]);
   const formIdentity = useRef<string | null>(null);
   const [directoryError, setDirectoryError] = useState("");
+  useEffect(() => { onBusyChange?.(saving || uploading); }, [saving, uploading, onBusyChange]);
 
   const score = calculateScore(form, imagesText);
   const suggestions = getSuggestions(form, imagesText);
@@ -387,6 +393,7 @@ export function PropertyForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving || uploading) return;
     setSaving(true);
     setMessage("");
 
@@ -517,6 +524,18 @@ export function PropertyForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 md:space-y-8">
+      {capture && <button type="button" className="crm-link-button" onClick={() => setCaptureShort(value => !value)}>
+        {captureShort ? "Abrir cadastro completo" : "Voltar à captação curta"}
+      </button>}
+      {captureShort && <fieldset disabled={saving || uploading} className="crm-form-grid">
+        <Field label="Título do imóvel" help="Identificação da captação."><input className="admin-input" value={form.title} onChange={e => updateTitle(e.target.value)} required /></Field>
+        <Field label="Categoria" help="Tipo de imóvel."><select className="admin-input" value={form.category} onChange={e => updateField("category", e.target.value)}>{propertyCategories.filter(c => c.value).map(c => <option key={c.value} value={c.label}>{c.label}</option>)}</select></Field>
+        <Field label="Cidade" help="Cidade da captação."><input className="admin-input" value={form.city || ""} onChange={e => updateField("city", e.target.value)} required /></Field>
+        <Field label="Bairro" help="Pode ser complementado depois."><input className="admin-input" value={form.neighborhood || ""} onChange={e => updateField("neighborhood", e.target.value)} /></Field>
+        <Field label="Localização salva" help="Referência do imóvel."><input className="admin-input" value={form.location} onChange={e => updateField("location", e.target.value)} required /></Field>
+        <Field label="Corretor responsável" help="Responsável pela captação."><select className="admin-input" value={form.broker_id ?? ""} onChange={e => updateField("broker_id", e.target.value || null)}><option value="">Sem corretor vinculado</option>{brokers.map(broker => <option key={broker.id} value={broker.id}>{broker.name || broker.email || broker.id}</option>)}</select></Field>
+      </fieldset>}
+      <fieldset hidden={captureShort} disabled={captureShort} className={captureShort ? "hidden" : "contents"}>
       <div className="rounded-[24px] border border-white/10 bg-white/[0.04] p-5 md:rounded-[28px] md:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div>
@@ -1002,6 +1021,7 @@ export function PropertyForm({
         </section>
       )}
 
+      </fieldset>
       {message && (
         <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-4 text-white/70">
           <CheckCircle2 className="h-5 w-5 text-[#72A3BF]" />
@@ -1021,7 +1041,7 @@ export function PropertyForm({
         disabled={saving || uploading}
         className="h-16 w-full rounded-2xl bg-[#72A3BF] text-black font-semibold disabled:opacity-60"
       >
-        {saving ? "Salvando..." : "Salvar imóvel"}
+        {saving ? "Salvando..." : captureShort ? "Salvar rascunho e continuar" : "Salvar imóvel"}
       </button>
     </form>
   );
