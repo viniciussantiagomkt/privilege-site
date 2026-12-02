@@ -1,10 +1,12 @@
 "use client";
 import { SaleReview } from "./SaleReview";
+import { CommercialEstimate } from "./CommercialEstimate";
+import { ownEstimateProposal } from "@/lib/crm/commission-estimate";
 import { AgendaEditor } from "./AgendaEditor";
 import { useEffect, useRef, useState } from "react";
 import { FOLLOWUP_STEPS, followupMarker, followupPayload, linkedFollowup, ownFollowupProposal, persistFollowup } from "@/lib/crm/deal-followup";
 import { useEntityIntent } from "./useEntityIntent";
-import { Handshake, FileText, Wallet, TrendingUp } from "lucide-react";
+import { Calculator, Handshake, FileText, Wallet, TrendingUp } from "lucide-react";
 import { useWorkspace } from "./Workspace";
 import { supabase } from "@/lib/supabase";
 import { proposalGaps } from "@/lib/crm/operations";
@@ -46,6 +48,10 @@ export function Deals() {
   const [followupId, setFollowupId] = useState<number | null>(null);
   const followup = followupId === null ? undefined : ownFollowupProposal(ctx.data, ctx.userId, followupId);
   const followupReady = !ctx.loading && !["session", "proposals", "clients", "properties"].some(t => ctx.errors[t]);
+  const estimateSession = `${ctx.userId}:${ctx.role}`;
+  const [estimateSelection, setEstimateSelection] = useState<{ id: number; session: string } | null>(null);
+  const estimate = followupReady && estimateSelection?.session === estimateSession
+    ? ownEstimateProposal(ctx.data, ctx.userId, estimateSelection.id) : undefined;
   function openNegotiation(proposal: Proposal) {
     const existing = ctx.data.negotiations.find(n => n.proposal_id === proposal.id && ["aberta", "em_andamento"].includes(n.status));
     setSelected(existing || null);
@@ -384,6 +390,7 @@ export function Deals() {
                       </td>
                       <td>
                         {followupReady && ownFollowupProposal(ctx.data, ctx.userId, p.id) && <Button secondary disabled={ctx.busy} onClick={() => setFollowupId(p.id)}>Próximo passo</Button>}
+                        {followupReady && ownEstimateProposal(ctx.data, ctx.userId, p.id) && <Button secondary disabled={ctx.busy} onClick={() => setEstimateSelection({ id: p.id, session: estimateSession })}><Calculator size={16} aria-hidden="true" />Estimar comissão</Button>}
                         <button
                           className="crm-link-button"
                           onClick={() => {
@@ -519,6 +526,9 @@ export function Deals() {
       </SectionState>
       {returnClient !== null && <Modal title="Agendar retorno da negociação" onClose={() => setReturnClient(null)}>
         <AgendaEditor mode="task" clientSeed={returnClient} onClose={() => setReturnClient(null)} />
+      </Modal>}
+      {estimate && <Modal key={`${estimateSession}:${estimate.id}:${estimate.value}`} title={`Estimativa · Proposta #${estimate.id}`} onClose={() => setEstimateSelection(null)}>
+        <CommercialEstimate proposalValue={estimate.value!} />
       </Modal>}
       {followupReady && followup && <Modal title={`Próximos passos · Proposta #${followup.id}`} onClose={() => setFollowupId(null)}>
         <DealFollowup key={`${ctx.userId}:${ctx.role}:${followup.id}`} proposal={followup} />
