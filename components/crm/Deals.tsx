@@ -1,7 +1,8 @@
 "use client";
 import { SaleReview } from "./SaleReview";
 import { AgendaEditor } from "./AgendaEditor";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { FOLLOWUP_STEPS, followupMarker, followupPayload, linkedFollowup, ownFollowupProposal, persistFollowup } from "@/lib/crm/deal-followup";
 import { useEntityIntent } from "./useEntityIntent";
 import { Handshake, FileText, Wallet, TrendingUp } from "lucide-react";
 import { useWorkspace } from "./Workspace";
@@ -28,6 +29,8 @@ import {
   type Proposal,
   type Negotiation,
   type Sale,
+  type Task,
+  dateTime,
 } from "@/lib/crm/model";
 export function Deals() {
   const ctx = useWorkspace();
@@ -40,6 +43,9 @@ export function Deals() {
   const [status, setStatus] = useState("");
   const [proposalSeed, setProposalSeed] = useState<number | null>(null);
   const [returnClient, setReturnClient] = useState<number | null>(null);
+  const [followupId, setFollowupId] = useState<number | null>(null);
+  const followup = followupId === null ? undefined : ownFollowupProposal(ctx.data, ctx.userId, followupId);
+  const followupReady = !ctx.loading && !["session", "proposals", "clients", "properties"].some(t => ctx.errors[t]);
   function openNegotiation(proposal: Proposal) {
     const existing = ctx.data.negotiations.find(n => n.proposal_id === proposal.id && ["aberta", "em_andamento"].includes(n.status));
     setSelected(existing || null);
@@ -377,6 +383,7 @@ export function Deals() {
                         </select>
                       </td>
                       <td>
+                        {followupReady && ownFollowupProposal(ctx.data, ctx.userId, p.id) && <Button secondary disabled={ctx.busy} onClick={() => setFollowupId(p.id)}>Próximo passo</Button>}
                         <button
                           className="crm-link-button"
                           onClick={() => {
@@ -439,6 +446,7 @@ export function Deals() {
                             </select>
                           </td>
                           <td>
+                            {followupReady && p && ownFollowupProposal(ctx.data, ctx.userId, p.id) && <Button secondary disabled={ctx.busy} onClick={() => setFollowupId(p.id)}>Próximo passo</Button>}
                             <button
                               className="crm-link-button"
                               onClick={() => {
@@ -512,6 +520,9 @@ export function Deals() {
       {returnClient !== null && <Modal title="Agendar retorno da negociação" onClose={() => setReturnClient(null)}>
         <AgendaEditor mode="task" clientSeed={returnClient} onClose={() => setReturnClient(null)} />
       </Modal>}
+      {followupReady && followup && <Modal title={`Próximos passos · Proposta #${followup.id}`} onClose={() => setFollowupId(null)}>
+        <DealFollowup key={`${ctx.userId}:${ctx.role}:${followup.id}`} proposal={followup} />
+      </Modal>}
       {form && (
         <Modal
           title={`${selected ? "Editar" : "Nova"} ${form === "proposal" ? "proposta" : form === "negotiation" ? "negociação" : "venda"}`}
@@ -537,4 +548,68 @@ export function Deals() {
       )}
     </>
   );
+}
+
+function DealFollowup({ proposal }: { proposal: Proposal }) {
+  const ctx = useWorkspace();
+  const [rows, setRows] = useState<Task[]>([]);
+  const [state, setState] = useState("loading");
+  const [version, setVersion] = useState(0);
+  const [editing, setEditing] = useState<Task | null>(null);
+  const action = useRef<{ fingerprint: string; id: string } | null>(null);
+  const saving = useRef(false);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve(supabase.from("tasks").select("*").eq("broker_id", ctx.userId)
+      .eq("client_id", proposal.client_id!).eq("property_id", proposal.property_id!)
+      .is("deleted_at", null).like("description", `${followupMarker(proposal.id)}%`)
+      .order("due_at", { ascending: false }).order("id", { ascending: false }).limit(51))
+      .then(({ data, error }) => {
+        if (!active) return;
+        setRows(error ? [] : (data || []).filter(t => linkedFollowup(t, proposal, ctx.userId)));
+        setState(error ? "error" : "ready");
+      }).catch(() => { if (active) { setRows([]); setState("error"); } });
+    return () => { active = false; };
+  }, [ctx.userId, proposal, version, ctx.updatedAt]);
+  function refresh() { setState("loading"); setEditing(null); setVersion(v => v + 1); }
+  if (editing) return <AgendaEditor mode="task" editing={editing} clientSeed={proposal.client_id!} onClose={refresh} />;
+  return <>
+    <p>Cliente: {ctx.data.clients.find(c => c.id === proposal.client_id)?.name} · {proposal.status.replaceAll("_", " ")}</p>
+    {state === "loading" && <p role="status">Carregando acompanhamentos...</p>}
+    {state === "error" && <p role="alert">Não foi possível carregar os acompanhamentos. <Button secondary onClick={refresh}>Tentar novamente</Button></p>}
+    {state === "ready" && <>
+      <h3>Tarefas vinculadas</h3>
+      {!rows.length && <p>Nenhuma tarefa vinculada encontrada.</p>}
+      {rows.length > 50 && <p>Exibindo as 50 tarefas mais recentes por prazo. Consulte a Agenda para outros registros.</p>}
+      {rows.slice(0, 50).map(task => <div className="crm-ops-row" key={task.id}>
+        <div><strong>{task.title}</strong><p>{dateTime(task.due_at)} · {task.status}</p></div>
+        <Button secondary disabled={ctx.busy} onClick={() => setEditing(task)}>Reagendar / revisar</Button>
+        {!["concluida", "cancelada"].includes(task.status) && <Button disabled={ctx.busy} onClick={async () => {
+          const ok = await ctx.run(() => supabase.from("tasks").update({ status: "concluida" })
+            .eq("id", task.id).eq("broker_id", ctx.userId).eq("updated_at", task.updated_at)
+            .is("deleted_at", null).select("id").single(), "Próximo passo concluído.");
+          if (ok) refresh();
+        }}>Concluir</Button>}
+      </div>)}
+      {["rascunho", "enviada", "em_negociacao", "aceita"].includes(proposal.status) && <EntityForm fields={[
+        { name: "step", label: "Próximo passo", required: true, options: Object.entries(FOLLOWUP_STEPS).map(([value, label]) => ({ value, label })) },
+        { name: "due_at", label: "Data e horário do retorno", type: "datetime-local", required: true },
+      ]} onClose={refresh} onSubmit={async f => {
+        if (saving.current) return false;
+        if (!ownFollowupProposal(ctx.data, ctx.userId, proposal.id)) return false;
+        let payload: ReturnType<typeof followupPayload>;
+        try { payload = followupPayload(proposal, ctx.userId, text(f, "step"), text(f, "due_at")); }
+        catch (error) { ctx.setNotice({ text: error instanceof Error ? error.message : "Revise o próximo passo.", error: true }); return false; }
+        const fingerprint = JSON.stringify(payload);
+        if (action.current?.fingerprint !== fingerprint) action.current = { fingerprint, id: crypto.randomUUID() };
+        const actionId = action.current.id;
+        saving.current = true;
+        try {
+          const ok = await ctx.run(() => persistFollowup(supabase, payload, actionId), "Próximo passo agendado.");
+          if (ok) { action.current = null; refresh(); }
+          return ok;
+        } finally { saving.current = false; }
+      }} />}
+    </>}
+  </>;
 }
