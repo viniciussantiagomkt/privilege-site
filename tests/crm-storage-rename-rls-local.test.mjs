@@ -20,9 +20,8 @@ test("restricted UPDATE hides an existing readable object from a locking write p
       create policy preview_no_media_update on objects as restrictive for update to fixture_actor
         using(bucket_id <> all(array['crm-property-images','crm-marketing']))
         with check(bucket_id <> all(array['crm-property-images','crm-marketing']));
-      begin;
-      set local role fixture_actor;
     `);
+    await db.exec("begin; set local role fixture_actor;");
     assert.equal((await db.query("select id from objects")).rows.length, 3);
     // Mirrors Storage 1.100.1 updateObject's target/updated CTE, not its HTTP server.
     const probe = bucket => db.query(`
