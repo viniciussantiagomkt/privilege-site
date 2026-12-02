@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { agendaActive, agendaConflicts, agendaEditError, agendaTime, type AgendaKind } from "@/lib/crm/agenda-conflicts";
 import { useEntityIntent } from "./useEntityIntent";
 import { TaskCompleteButton } from "./TaskCompleteButton";
 import { AgendaEditor } from "./AgendaEditor";
@@ -11,6 +12,8 @@ import {
   ChevronLeft,
   ChevronRight,
   List,
+  CalendarClock,
+  Info,
 } from "lucide-react";
 import { useWorkspace } from "./Workspace";
 import { supabase } from "@/lib/supabase";
@@ -24,6 +27,54 @@ import {
   Button,
 } from "./UI";
 import { matches, dateTime, type Task, type Visit } from "@/lib/crm/model";
+
+function GuardedAgendaEditor({ mode, editing, leadSeed, onClose, onCancel, onDirty }: {
+  mode: AgendaKind;
+  editing: Task | Visit | null;
+  leadSeed: number | null;
+  onClose: () => void;
+  onCancel: () => void;
+  onDirty: () => void;
+}) {
+  const ctx = useWorkspace();
+  const [error, setError] = useState("");
+  const errorId = useId();
+  const alert = useRef<HTMLDivElement>(null);
+  const current = editing && (mode === "task" ? ctx.data.tasks : ctx.data.visits).find(row => row.id === editing.id);
+  if (editing && (!ctx.userId || editing.broker_id !== ctx.userId || current?.broker_id !== ctx.userId))
+    return <div role="alert">Este compromisso nao esta disponivel na sua carteira. Feche e reabra a agenda.</div>;
+  return <div
+    onSubmitCapture={event => {
+      if (!(event.target instanceof HTMLFormElement)) return;
+      const form = new FormData(event.target);
+      const date = String(form.get(mode === "task" ? "due_at" : "scheduled_at") || "");
+      // Match the existing editor's lead-derived owner, not just the select value.
+      const lead = mode === "task" ? ctx.data.leads.find(row => row.id === Number(form.get("lead_id"))) : null;
+      const brokerId = lead?.broker_id || (ctx.operations ? String(form.get("broker_id") || "") : ctx.userId);
+      let message = agendaEditError(ctx.data, editing, mode, ctx.userId, brokerId, date,
+        ctx.loading || ctx.refreshing || ctx.busy || !!(ctx.errors.tasks || ctx.errors.visits || ctx.errors.session));
+      if (!message && (!editing || agendaActive(mode, editing.status))) {
+        const conflicts = agendaConflicts(ctx.data, { kind: mode, id: editing?.id, date, brokerId });
+        if (conflicts.length) message = `Horario ocupado nos registros carregados: ${conflicts.map(({ kind, row }) =>
+          `${kind === "task" && "title" in row ? row.title : "Visita"} (${dateTime(agendaTime(row))})`).join("; ")}. Escolha outro horario.`;
+      }
+      setError(message);
+      if (message) {
+        event.preventDefault();
+        event.stopPropagation();
+        alert.current?.focus();
+      }
+    }}
+  >
+    <span id={`${errorId}-scope`} title="Apenas inícios iguais por responsável nos registros carregados, até 500 por tabela. Duração, deslocamento e outros registros não são verificados." style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Info size={16} aria-hidden="true" /> Verificação local de horários</span>
+    {editing && <p>Horario atual: <strong>{dateTime(agendaTime(editing))}</strong>. O estado e os vinculos sao preservados.</p>}
+    <div ref={alert} tabIndex={-1} role="alert" id={errorId} style={{ overflowWrap: "anywhere" }}>{error}</div>
+    <div role="group" aria-label="Agendamento com verificacao local" aria-describedby={`${errorId}-scope ${errorId}`}>
+      <AgendaEditor mode={mode} editing={editing} leadSeed={leadSeed} onClose={onClose} onCancel={onCancel} onDirty={onDirty} />
+    </div>
+  </div>;
+}
+
 export function Agenda() {
   const ctx = useWorkspace();
   const [tab, setTab] = useState("calendar");
@@ -35,6 +86,18 @@ export function Agenda() {
   const [filter, setFilter] = useState("pending");
   const [period, setPeriod] = useState<AgendaPeriod>("all");
   const [leadSeed, setLeadSeed] = useState<number | null>(null);
+  const dirty = useRef(false);
+  function closeEditor() {
+    dirty.current = false;
+    setMode("");
+    setEditing(null);
+    setLeadSeed(null);
+  }
+  function cancelEditor() {
+    if (ctx.busy) return;
+    if (dirty.current && !window.confirm("Descartar as alteracoes deste agendamento?")) return;
+    closeEditor();
+  }
   useEntityIntent({
     "new:task": () => {
       const raw = new URLSearchParams(ctx.routeSearch).get("lead");
@@ -314,6 +377,7 @@ export function Agenda() {
                             </Badge>
                           </td>
                           <td>
+                            {agendaActive("task", t.status) && t.broker_id === ctx.userId && <Button secondary disabled={ctx.busy} onClick={() => { setMode("task"); setEditing(t); }}><CalendarClock size={16} /> Reagendar</Button>}
                             <TaskCompleteButton task={t} />
                           </td>
                         </tr>
@@ -349,21 +413,34 @@ export function Agenda() {
                           <Badge>{v.status}</Badge>
                         </td>
                         <td>
+                          {agendaActive("visit", v.status) && v.broker_id === ctx.userId && <Button secondary disabled={ctx.busy} onClick={() => { setMode("visit"); setEditing(v); }}><CalendarClock size={16} /> Reagendar</Button>}
                           <select
                             aria-label="Situação da visita"
                             className="crm-compact-status"
                             value={v.status}
                             disabled={ctx.busy}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const status = e.target.value;
+                              if (status === "remarcada") {
+                                setMode("visit");
+                                setEditing(v);
+                                return;
+                              }
+                              const message = agendaEditError(ctx.data, v, "visit", ctx.userId, v.broker_id || "", v.scheduled_at,
+                                ctx.loading || ctx.refreshing || !!(ctx.errors.tasks || ctx.errors.visits || ctx.errors.session));
+                              if (message || (agendaActive("visit", status) && agendaConflicts(ctx.data, { kind: "visit", id: v.id, date: v.scheduled_at, brokerId: v.broker_id || "" }).length)) {
+                                ctx.setNotice({ text: message || "Horario ocupado nos registros carregados. Reagende antes de reativar a visita.", error: true });
+                                return;
+                              }
                               void ctx.run(() =>
                                 supabase
                                   .from("visits")
-                                  .update({ status: e.target.value })
+                                  .update({ status })
                                   .eq("id", v.id)
                                   .select("id")
                                   .single(),
-                              )
-                            }
+                              );
+                            }}
                           >
                             {[
                               "agendada",
@@ -393,19 +470,16 @@ export function Agenda() {
         <Modal
           title={`${editing ? "Editar" : "Novo"} ${isTask ? "compromisso" : "agendamento de visita"}`}
           description="As datas seguem o horário local do seu navegador."
-          onClose={() => {
-            setMode("");
-            setEditing(null);
-          }}
+          onClose={cancelEditor}
         >
-          <AgendaEditor
-            mode={mode}
+          <GuardedAgendaEditor
+            key={`${ctx.userId}:${ctx.role}:${mode}:${editing?.id || "new"}`}
+            mode={isTask ? "task" : "visit"}
             editing={editing}
             leadSeed={leadSeed}
-            onClose={() => {
-              setMode("");
-              setEditing(null);
-            }}
+            onClose={closeEditor}
+            onCancel={cancelEditor}
+            onDirty={() => { dirty.current = true; }}
           />
         </Modal>
       )}
