@@ -66,7 +66,7 @@ function GuardedAgendaEditor({ mode, editing, leadSeed, onClose, onCancel, onDir
       }
     }}
   >
-    <span id={`${errorId}-scope`} title="Apenas inícios iguais por responsável nos registros carregados, até 500 por tabela. Duração, deslocamento e outros registros não são verificados." style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Info size={16} aria-hidden="true" /> Verificação local de horários</span>
+    <span id={`${errorId}-scope`} title="Mesmo minuto por responsável nos registros carregados, até 500 por tabela. Duração, deslocamento e outros registros não são verificados." style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Info size={16} aria-hidden="true" /> Verificação local de horários</span>
     {editing && <p>Horario atual: <strong>{dateTime(agendaTime(editing))}</strong>. O estado e os vinculos sao preservados.</p>}
     <div ref={alert} tabIndex={-1} role="alert" id={errorId} style={{ overflowWrap: "anywhere" }}>{error}</div>
     <div role="group" aria-label="Agendamento com verificacao local" aria-describedby={`${errorId}-scope ${errorId}`}>
@@ -197,7 +197,7 @@ export function Agenda() {
           </>
         }
       />
-      <div className="crm-toolbar">
+      <div className="crm-toolbar crm-agenda-toolbar">
         <select
           aria-label="Filtrar compromissos"
           value={filter}

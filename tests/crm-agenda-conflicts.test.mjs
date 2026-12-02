@@ -27,6 +27,12 @@ test("different owners, invalid dates and adjacent starts do not collide", () =>
   for (const patch of [{ brokerId: "synthetic-b" }, { brokerId: "" }, { date: "invalid" }, { date: "2026-12-01T15:01:00Z" }])
     assert.deepEqual(api.agendaConflicts(snapshot, { ...candidate, ...patch }), []);
 });
+test("minute-precision editor catches persisted seconds and milliseconds", () => {
+  const data = { tasks: [{ ...task, id: 2, due_at: "2026-12-01T15:00:59.999Z" }], visits: [] };
+  assert.equal(api.agendaConflicts(data, candidate).length, 1);
+  assert.equal(api.agendaConflicts(data, { ...candidate, date: "2026-12-01T15:01:00Z" }).length, 0);
+  assert.equal(api.agendaConflicts(data, { ...candidate, date: "2026-12-01T12:00:00-03:00" }).length, 1);
+});
 test("closed records do not reserve time; remarcada remains active", () => {
   for (const status of ["cancelada", "realizada"])
     assert.deepEqual(api.agendaConflicts({ tasks: [], visits: [{ ...visit, status }] }, candidate), []);

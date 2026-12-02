@@ -151,7 +151,7 @@ export function Properties() {
           </div>
         }
       />
-      <div className="crm-toolbar">
+      <div className="crm-toolbar crm-property-toolbar">
         <select
           aria-label="Filtrar situação do imóvel"
           value={filter}

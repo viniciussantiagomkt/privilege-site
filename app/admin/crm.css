@@ -1808,6 +1808,33 @@
   .crm-view-toggle {
     margin-left: 0;
   }
+  .crm-agenda-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .crm-agenda-toolbar select {
+    width: 100%;
+  }
+  .crm-agenda-toolbar .crm-view-toggle {
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .crm-agenda-toolbar .crm-view-toggle button {
+    justify-content: center;
+    flex: 1;
+    padding-inline: 7px;
+  }
+  .crm-property-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .crm-property-toolbar select {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .crm-property-toolbar .crm-view-toggle {
+    justify-self: end;
+  }
   .crm-footer {
     flex-direction: column;
     gap: 7px;

@@ -13,7 +13,7 @@ export function agendaTime(row: Task | Visit) {
   return "due_at" in row ? row.due_at : row.scheduled_at;
 }
 
-// There is no persisted duration: only identical instants are conflicts.
+// Editors have minute precision; persisted seconds must not hide a collision.
 export function agendaConflicts(
   snapshot: AgendaSnapshot,
   candidate: { kind: AgendaKind; id?: number; date: string; brokerId: string },
@@ -27,7 +27,7 @@ export function agendaConflicts(
     row.broker_id === candidate.brokerId &&
     !(kind === candidate.kind && row.id === candidate.id) &&
     agendaActive(kind, row.status) &&
-    new Date(agendaTime(row)).valueOf() === instant,
+    Math.floor(new Date(agendaTime(row)).valueOf() / 60000) === Math.floor(instant / 60000),
   );
 }
 
