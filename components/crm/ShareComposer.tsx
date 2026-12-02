@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { Plus, X } from "lucide-react";
+import { presentationSelection, presentationMaterials, PRESENTATION_PROPERTY_LIMIT } from "@/lib/crm/presentation-selection";
 import { supabase } from "@/lib/supabase";
 import {
   assetsForProperty,
@@ -10,6 +12,16 @@ import {
 import { useWorkspace } from "./Workspace";
 import { Modal, Button, Empty } from "./UI";
 export function ShareComposer({
+  ...props
+}: {
+  propertyId?: number;
+  leadId?: number;
+  onClose: () => void;
+}) {
+  const ctx = useWorkspace();
+  return <ShareComposerDraft key={`${ctx.userId}:${ctx.role}`} {...props} />;
+}
+function ShareComposerDraft({
   propertyId,
   leadId,
   onClose,
@@ -19,16 +31,21 @@ export function ShareComposer({
   onClose: () => void;
 }) {
   const ctx = useWorkspace();
-  const [selectedProperty, setProperty] = useState(String(propertyId || ""));
+  const [selectedProperty, setProperty] = useState("");
+  const [propertyIds, setPropertyIds] = useState<number[]>(propertyId ? [propertyId] : []);
   const [selectedAssets, setAssets] = useState<number[]>([]);
   const [created, setCreated] = useState<Share | null>(null);
-  const available = assetsForProperty(
+  const unavailable = ctx.loading || ctx.refreshing || !ctx.userId || ["session", "properties", "marketing_assets", "asset_relations", "development_units", "leads", "clients"].some(table => !!ctx.errors[table]);
+  const available = presentationMaterials(propertyIds.map(id => assetsForProperty(
     ctx.data.marketing_assets,
     ctx.data.asset_relations,
     ctx.data.development_units,
-    Number(selectedProperty),
-  );
+    id,
+  )));
   const properties = ctx.data.properties.filter((p) => eligibleProperty(p, ctx.userId));
+  let selectionError = "";
+  try { presentationSelection(propertyIds, properties.map(p => p.id)); }
+  catch (error) { selectionError = (error as Error).message; }
   const [copied, setCopied] = useState(false);
   const [sending, setSending] = useState(false);
   const [shareError, setShareError] = useState("");
@@ -63,7 +80,7 @@ export function ShareComposer({
       title={
         created ? "Sua apresentação está pronta" : "Compartilhar apresentação"
       }
-      description="Um link com o imóvel e os materiais aprovados para seu cliente."
+      description="Um link com os imóveis selecionados e os materiais aprovados para seu cliente."
       onClose={onClose}
       wide
     >
@@ -124,12 +141,14 @@ export function ShareComposer({
           onSubmit={async (e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
+            if (unavailable || selectionError) return;
             await ctx.run(async () => {
+              const validatedIds = presentationSelection(propertyIds, properties.filter(p => eligibleProperty(p, ctx.userId)).map(p => p.id));
               const days = Number(f.get("days"));
               const { data, error } = await supabase
                 .from("marketing_shares")
                 .insert({
-                  property_ids: [Number(selectedProperty)],
+                  property_ids: validatedIds,
                   asset_ids: selectedAssets.filter((id) =>
                     available.some((a) => a.id === id),
                   ),
@@ -149,26 +168,44 @@ export function ShareComposer({
             }, "Apresentação gerada.");
           }}
         >
-          <fieldset disabled={ctx.busy}>
+          {unavailable && <p role="alert">Dados indisponíveis ou atualizando. Aguarde para compor a apresentação.</p>}
+          <fieldset disabled={ctx.busy || unavailable}>
             <div className="crm-form-grid">
-              <label>
-                Imóvel
+              <div>
+                <label>
+                Adicionar imóvel
                 <select
-                  required
                   value={selectedProperty}
                   onChange={(e) => {
                     setProperty(e.target.value);
-                    setAssets([]);
                   }}
                 >
                   <option value="">Selecione</option>
-                  {properties.map((p) => (
+                  {properties.filter(p => !propertyIds.includes(p.id)).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.property_code} · {p.title}
                     </option>
                   ))}
                 </select>
-              </label>
+                </label>
+                <Button secondary disabled={!properties.some(p => p.id === Number(selectedProperty)) || propertyIds.includes(Number(selectedProperty)) || propertyIds.length >= PRESENTATION_PROPERTY_LIMIT} onClick={() => {
+                  setPropertyIds([...propertyIds, Number(selectedProperty)]);
+                  setProperty("");
+                }}><Plus size={16} />Adicionar imóvel</Button>
+              </div>
+              <div className="full">
+                <h3>Imóveis selecionados ({propertyIds.length}/12)</h3>
+                {propertyIds.map(id => <div key={id} className="crm-detail-actions">
+                  <span>{properties.find(p => p.id === id)?.title || "Imóvel indisponível"}</span>
+                  <Button secondary onClick={() => {
+                    const remaining = propertyIds.filter(value => value !== id);
+                    setPropertyIds(remaining);
+                    const allowed = presentationMaterials(remaining.map(value => assetsForProperty(ctx.data.marketing_assets, ctx.data.asset_relations, ctx.data.development_units, value)));
+                    setAssets(selectedAssets.filter(assetId => allowed.some(asset => asset.id === assetId)));
+                  }}><X size={16} />Remover</Button>
+                </div>)}
+                {selectionError && <p role="status">{selectionError}</p>}
+              </div>
               <label>
                 Título
                 <input
@@ -234,7 +271,7 @@ export function ShareComposer({
             </div>
             <h3>Materiais aprovados</h3>
             <p>
-              As fotos e características do imóvel já fazem parte da
+              As fotos e características dos imóveis já fazem parte da
               apresentação.
             </p>
             <div className="crm-material-selection">
@@ -271,7 +308,7 @@ export function ShareComposer({
               <Button secondary onClick={onClose}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={ctx.busy || !selectedProperty}>
+              <Button type="submit" disabled={ctx.busy || unavailable || !!selectionError}>
                 Gerar apresentação
               </Button>
             </div>
