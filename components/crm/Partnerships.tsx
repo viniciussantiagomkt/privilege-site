@@ -10,6 +10,9 @@ const actions: Record<PartnershipAction, string> = {
   invite: "Convidar", revise: "Propor nova versao", approve: "Autorizar como captador",
   accept: "Aceitar como parceiro", review: "Aprovar condicoes financeiras", revoke: "Revogar",
 };
+const statuses: Record<Partnership["status"], string> = {
+  pending: "Pendente", active: "Ativa", revoked: "Revogada",
+};
 
 export function Partnerships() {
   const ctx = useWorkspace();
@@ -33,6 +36,10 @@ function PartnershipSession({ userId, operations, unavailable }: { userId: strin
   const alive = useRef(true);
   const request = useRef<{ signature: string; id: string } | null>(null);
   const inviteId = useRef<string | null>(null);
+  const propertyTitle = (id: number) => options.properties.find(p => p.id === id)?.title.trim() || `Imovel #${id}`;
+  const brokerName = (id: string) => options.brokers.find(b => b.id === id)?.name.trim()
+    || (id === userId ? "Voce" : selection?.owner_id === id ? "Captador (nome indisponivel)"
+      : selection?.partner_id === id ? "Parceiro (nome indisponivel)" : "Participante (nome indisponivel)");
 
   const clear = useCallback(() => {
     setRows([]); setOptions({ brokers: [], properties: [] }); setReviews([]);
@@ -114,16 +121,16 @@ function PartnershipSession({ userId, operations, unavailable }: { userId: strin
         <button className="crm-button" type="button" disabled={busy} onClick={() => { setSelection(null); setSnapshot(null); setHistory(null); setEdit(true); }}>Novo convite</button>
         {rows.length === 0 && <p>Nenhuma parceria.</p>}
         <ul>{rows.map(row => <li key={row.id}>
-          <button className="crm-button secondary" type="button" disabled={busy} onClick={() => void detail(row)}>Imovel {row.property_id} | {row.status} | v{row.version} / r{row.revision}</button>
+          <button className="crm-button secondary" type="button" disabled={busy} onClick={() => void detail(row)}>{propertyTitle(row.property_id)} | Captador: {brokerName(row.owner_id)} | Parceiro: {brokerName(row.partner_id)} | {statuses[row.status]} | Versao {row.version} / Revisao {row.revision}</button>
         </li>)}</ul>
         {rows.length === 200 && <p>Limite de 200 acordos atingido.</p>}
       </>}
       {selection && <section aria-label="Acordo selecionado">
-        <h2>Imovel {selection.property_id}</h2>
-        <p>Captador: {selection.owner_id}<br />Parceiro: {selection.partner_id}</p>
+        <h2>{propertyTitle(selection.property_id)}</h2>
+        <p>Captador: {brokerName(selection.owner_id)}<br />Parceiro: {brokerName(selection.partner_id)}</p>
         <p>{selection.conditions.terms}</p>
         <p>Percentual do parceiro: {selection.conditions.partner_percentage === null ? "Nao negociado" : `${selection.conditions.partner_percentage}%`}</p>
-        <p>{selection.status} | Versao {selection.version} | Revisao {selection.revision}</p>
+        <p>{statuses[selection.status]} | Versao {selection.version} | Revisao {selection.revision}</p>
         {selection.status !== "revoked" && <div className="crm-heading-actions">
           <button className="crm-button" disabled={busy} onClick={() => void mutate(selection.owner_id === userId ? "approve" : "accept", selection)}>{actions[selection.owner_id === userId ? "approve" : "accept"]}</button>
           <button className="crm-button secondary" disabled={busy} onClick={() => { setSnapshot(null); setEdit(true); }}>Propor nova versao</button>
@@ -135,8 +142,8 @@ function PartnershipSession({ userId, operations, unavailable }: { userId: strin
           <button className="crm-button secondary" onClick={() => setSnapshot(null)}>Fechar imovel</button>
         </section>}
         {history && <details><summary>Historico do acordo</summary>
-          <ol>{history.versions.map(v => <li key={v.version}>v{v.version}: {v.terms} | {v.reason} | {v.partner_percentage === null ? "Sem percentual" : `${v.partner_percentage}%`} | {v.author_id} | {v.created_at}</li>)}</ol>
-          <ol>{history.events.map(e => <li key={e.id}>v{e.version} / r{e.revision}: {actions[e.action]} | {e.actor_id} | {e.created_at}</li>)}</ol>
+          <ol>{history.versions.map(v => <li key={v.version}>v{v.version}: {v.terms} | {v.reason} | {v.partner_percentage === null ? "Sem percentual" : `${v.partner_percentage}%`} | {brokerName(v.author_id)} | {v.created_at}</li>)}</ol>
+          <ol>{history.events.map(e => <li key={e.id}>v{e.version} / r{e.revision}: {actions[e.action]} | {brokerName(e.actor_id)} | {e.created_at}</li>)}</ol>
         </details>}
       </section>}
       {edit && !operations && <form className="crm-form" key={selection?.id || "invite"} onSubmit={submit} style={{ display: "grid", gap: 12, maxWidth: 640 }}>
@@ -152,7 +159,7 @@ function PartnershipSession({ userId, operations, unavailable }: { userId: strin
       </form>}
       {operations && <section aria-label="Revisao financeira"><h2>Condicoes pendentes</h2>
         {!reviews.length && <p>Nenhuma revisao pendente.</p>}
-        {reviews.map(row => <article key={row.id}><h3>Acordo {row.id}</h3><p>v{row.version} / r{row.revision} | {row.terms} | {row.partner_percentage}% | {row.reason}</p>
+        {reviews.map((row, index) => <article key={row.id}><h3>Acordo {index + 1}</h3><p>v{row.version} / r{row.revision} | {row.terms} | {row.partner_percentage}% | {row.reason}</p>
           <button className="crm-button" disabled={busy} onClick={() => { if (window.confirm("Aprovar as condicoes desta versao?")) void mutate("review", row); }}>Aprovar condicoes financeiras</button>
         </article>)}
       </section>}

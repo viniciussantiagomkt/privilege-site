@@ -119,6 +119,8 @@ export function CrmShell({ children }: { children: ReactNode }) {
         <Link
           href="/admin"
           className="crm-brand"
+          aria-label="Privilege - Visao geral"
+          title="Privilege - Visao geral"
           onClick={() => setMobile(false)}
         >
           <Image
@@ -141,6 +143,7 @@ export function CrmShell({ children }: { children: ReactNode }) {
               key={n.href}
               href={n.href}
               title={n.label}
+              aria-label={ctx.operations && n.href === "/admin/leads" ? "Leads e atribuição" : ctx.operations && n.href === "/admin/equipe" ? "Supervisão da equipe" : n.label}
               aria-current={n.href === path ? "page" : undefined}
               className={n.href === path ? "active" : ""}
               onClick={() => {
@@ -163,19 +166,21 @@ export function CrmShell({ children }: { children: ReactNode }) {
               <p>{localDemo ? process.env.NEXT_PUBLIC_CRM_COMMERCE === "persistent-postgres" ? "PostgreSQL local · dados sintéticos" : "Dados sintéticos em memória" : "Dados do staging"}</p>
             </div>
           </div>
-          <a href="/" target="_blank" rel="noreferrer">
+          <a href="/" target="_blank" rel="noreferrer" aria-label="Ver site público" title="Ver site público">
             <ExternalLink size={18} />
             <span>Ver site público</span>
           </a>
-          <button onClick={() => setCollapsed(!collapsed)}>
+          <button onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} title={collapsed ? "Expandir menu" : "Recolher menu"}>
             {collapsed ? (
               <PanelLeftOpen size={18} />
             ) : (
               <PanelLeftClose size={18} />
             )}
-            <span>Recolher menu</span>
+            <span>{collapsed ? "Expandir menu" : "Recolher menu"}</span>
           </button>
           <button
+            aria-label="Sair da conta"
+            title="Sair da conta"
             onClick={() =>
               void ctx.run(() => supabase.auth.signOut(), "Sessão encerrada.")
             }
