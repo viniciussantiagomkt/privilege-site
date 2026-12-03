@@ -1,0 +1,20 @@
+{
+  "project": "sdpqphiooiuglywcmkxv",
+  "candidate": "a22b4d4b4ece1b8e3039136456d67ccb14f281c8",
+  "case": "MOVE-crm-property-images",
+  "complement_result": "PASS",
+  "authority": "User explicitly authorized closing the Storage gate using all four established criteria and executing only the remaining 16 controls.",
+  "original_response_preserved": { "http": 400, "code": "NoSuchKey", "storage_status": "404", "attempts": 1 },
+  "criteria": {
+    "legitimate_owner_positive_read": { "profile": "A", "http": 200, "private_identity_verified": true },
+    "source_integrity": { "source_count": 1, "path_preserved": true, "id_preserved": true, "version_preserved": true, "bytes": 50, "sha256": "d9fe19ced66e68b93dcb7c739106f14322d001995a27607fd99482825d8a9c75", "expected_matches": true },
+    "trusted_destination_absence": { "source": "staging storage.objects catalog", "destination_count": 0 },
+    "no_partial_effect": { "source_unchanged_since_creation": true, "source_bytes_preserved": true, "destination_absent": true }
+  },
+  "followup_read_utc": "2026-12-03T21:29:29.510Z",
+  "sessions_closed": true,
+  "remote_business_writes_in_complement": 0,
+  "operation_repeated": false,
+  "remaining_controls_unexecuted_at_recording": 16,
+  "limitation": "This complement does not rewrite the original HTTP response or prove the unexecuted controls."
+}
