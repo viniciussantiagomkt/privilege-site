@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import Module from 'node:module';
+import Module, { createRequire } from 'node:module';
 import ts from 'typescript';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const partnershipSource = readFileSync('components/crm/Partnerships.tsx', 'utf8');
 const shellSource = readFileSync('components/crm/Shell.tsx', 'utf8');
+const requireDependency = createRequire(import.meta.url);
 const owner = '00000000-0000-4000-8000-000000000001';
 const partner = '00000000-0000-4000-8000-000000000002';
 const row = { id: '00000000-0000-4000-8000-000000000003', property_id: 7,
@@ -30,7 +31,7 @@ function load(source, states, ctx = context) {
     if (name === 'next/image') return { default: props => React.createElement('img', props), __esModule: true };
     if (name === '@/lib/crm/model') return { initials: () => 'P' };
     if (name === '@/lib/crm/broker-workspace' || name === '@/lib/supabase' || name === './UI') return {};
-    return m.constructor.prototype.require.call(m, name);
+    return requireDependency(name);
   };
   m._compile(ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
