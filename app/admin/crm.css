@@ -971,6 +971,7 @@
   animation: crm-shimmer 1.4s infinite;
 }
 .crm-dialog {
+  margin: auto;
   width: calc(100% - 32px);
   max-width: 670px;
   max-height: 90vh;

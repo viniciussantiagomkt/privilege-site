@@ -5,6 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolvePreviewMediaPolicy, isolatedPreviewBranch } from "../lib/preview-media-build.mjs";
+
+test("loopback demo uses the isolated map/media policy, never production", () => {
+  assert.equal(resolvePreviewMediaPolicy({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "local/crm-demo" }), "isolated");
+  assert.throws(() => resolvePreviewMediaPolicy({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "local/crm-demo" }));
+});
 import { loadFixtureModule, renderMediaFixtures } from "./helpers/render-preview-media.mjs";
 const media = loadFixtureModule("lib/preview-media.ts");
 const video = loadFixtureModule("lib/video-source.ts");

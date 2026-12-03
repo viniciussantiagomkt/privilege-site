@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "dev:crm-demo": "node scripts/crm-local-demo.mjs --local-fixtures",
+    "dev:crm-demo": "node scripts/crm-local-demo.mjs --local-fixtures --webpack",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
