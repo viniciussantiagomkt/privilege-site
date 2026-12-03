@@ -9,6 +9,7 @@ import { CLOSING_LABELS, CLOSING_NEXT, CLOSING_PHASES, closingCommand, closingDe
 
 export function ClosingCases() {
   const ctx = useWorkspace();
+  if (!ctx.userId || ctx.errors.session) return <Panel title="Financiamento e documentacao"><p role="alert">Sessao indisponivel. Reabra a sessao.</p></Panel>;
   // A new identity remounts all private state, including retry tokens.
   return <ClosingCasesSession key={`${ctx.userId}:${ctx.role}`} userId={ctx.userId} />;
 }
@@ -20,6 +21,8 @@ function ClosingCasesSession({ userId }: { userId: string }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [more, setMore] = useState(false);
+  const [phase, setPhase] = useState("");
+  const [kind, setKind] = useState("");
   const retry = useRef<{ json: string; id: string } | null>(null);
   const alive = useRef(true);
   const sequence = useRef(0);
@@ -63,6 +66,16 @@ function ClosingCasesSession({ userId }: { userId: string }) {
     ctx.data.clients.some(c => c.id === p.client_id && c.broker_id === userId) &&
     ctx.data.properties.some(i => i.id === p.property_id && (i.owner_id === userId || i.broker_id === userId)));
   const blocked = busy || !ready || !userId;
+  function proposalLabel(proposalId: number, ownerId = userId) {
+    const base = `Proposta #${proposalId}`;
+    if (ownerId !== userId || ctx.loading || ctx.errors.session || ctx.errors.proposals) return base;
+    const proposal = ctx.data.proposals.find(p => p.id === proposalId && p.broker_id === userId);
+    if (!proposal) return base;
+    const client = !ctx.errors.clients && ctx.data.clients.find(c => c.id === proposal.client_id && c.broker_id === userId);
+    const property = !ctx.errors.properties && ctx.data.properties.find(p => p.id === proposal.property_id && (p.owner_id === userId || p.broker_id === userId));
+    return [base, client && client.name.trim(), property && property.title.trim()].filter(Boolean).join(" · ");
+  }
+  const visibleRows = rows.filter(row => (!phase || row.phase === phase) && (!kind || row.kind === kind));
   const c = detail?.case;
   return <Panel title="Financiamento e documentacao">
     <p role="note">Controle manual de pendencias. Nao representa aprovacao de credito nem armazenamento de documentos.</p>
@@ -80,17 +93,23 @@ function ClosingCasesSession({ userId }: { userId: string }) {
     }}>
       <fieldset disabled={blocked || ctx.loading || ["proposals", "clients", "properties", "session"].some(k => !!ctx.errors[k])}>
         <legend>Novo caso</legend>
-        <label>Proposta <select name="proposal" required defaultValue=""><option value="" disabled>Selecionar</option>{proposals.map(p => <option key={p.id} value={p.id}>Proposta #{p.id}</option>)}</select></label>
+        <label>Proposta <select name="proposal" required defaultValue=""><option value="" disabled>Selecionar</option>{proposals.map(p => <option key={p.id} value={p.id}>{proposalLabel(p.id)}</option>)}</select></label>
         <label>Tipo <select name="kind"><option value="financiamento">Financiamento</option><option value="documentacao">Documentacao</option></select></label>
         <label>Prazo <input name="due" type="datetime-local" required /></label>
         <Button type="submit"><Plus size={16} /> Criar caso</Button>
       </fieldset>
     </form>
-    <ul>{rows.map(row => <li key={row.id}><Button secondary disabled={busy} onClick={() => void open(row.id)}>Proposta #{row.proposal_id} · {row.kind} · {CLOSING_PHASES[row.phase]} · {new Date(row.due_at).toLocaleString("pt-BR")}</Button></li>)}</ul>
+    <div aria-label="Filtros dos casos carregados">
+      <label>Fase <select value={phase} onChange={e => setPhase(e.target.value)}><option value="">Todas as fases</option>{Object.entries(CLOSING_PHASES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label>Tipo de caso <select value={kind} onChange={e => setKind(e.target.value)}><option value="">Todos os tipos</option><option value="financiamento">Financiamento</option><option value="documentacao">Documentacao</option></select></label>
+    </div>
+    {ready && <p role="status">{visibleRows.length} exibidos de {rows.length} casos carregados. {more ? "Cobertura parcial: ainda pode haver mais casos. Filtros aplicados apenas aos carregados." : "Fim da lista carregada."}</p>}
+    <ul>{visibleRows.map(row => <li key={row.id}><Button secondary disabled={busy} onClick={() => void open(row.id)}>{proposalLabel(row.proposal_id, row.owner_id)} · {row.kind === "financiamento" ? "Financiamento" : "Documentacao"} · {CLOSING_PHASES[row.phase]} · {new Date(row.due_at).toLocaleString("pt-BR")}</Button></li>)}</ul>
     {ready && rows.length === 0 && <p>Nenhum caso disponivel.</p>}
+    {ready && rows.length > 0 && visibleRows.length === 0 && <p>Nenhum caso carregado corresponde aos filtros.</p>}
     {more && <Button secondary disabled={blocked} onClick={() => void refresh(true)}>Mais casos</Button>}
     {detail && c && <section aria-label="Caso selecionado">
-      <h3>Proposta #{c.proposal_id} · {CLOSING_PHASES[c.phase]}</h3>
+      <h3>{proposalLabel(c.proposal_id, c.owner_id)} · {CLOSING_PHASES[c.phase]}</h3>
       <p>Responsavel: voce · Revisao {c.revision}</p>
       <form key={`${c.id}:${c.revision}`} onSubmit={e => { e.preventDefault(); void mutate({ action: "deadline", case_id: c.id, revision: c.revision, due_at: new Date(String(new FormData(e.currentTarget).get("due"))).toISOString() }); }}>
         <label>Prazo do caso <input type="datetime-local" name="due" required disabled={blocked || !CLOSING_NEXT[c.phase].length} /></label>
