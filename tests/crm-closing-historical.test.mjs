@@ -38,6 +38,7 @@ test('historical fixture + all actual post-snapshot migrations: authenticated pe
  assert.equal((await detail(c.case_id)).history.length,6);
  assert.equal((await db.query('select * from crm_closing_list()')).rows[0].phase,'concluido');
  assert.equal((await db.query("select * from notifications where type='closing_case'")).rows.length,6);
+ assert.ok((await db.query("select target_path from notifications where type='closing_case'")).rows.every(n=>n.target_path==='/admin/fechamento'));
  await as(B);
  await assert.rejects(()=>detail(c.case_id),e=>e.code==='42501');
  await assert.rejects(()=>command({action:'create',proposal_id:1,kind:'documentacao',due_at}),e=>e.code==='42501');

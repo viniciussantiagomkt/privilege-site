@@ -97,7 +97,7 @@ begin
  if found then
   select * into c from public.crm_closing_cases where id=(r.result->>'case_id')::uuid;
   if not found or not crm_private.closing_allowed(c) then raise exception using errcode='42501',message='Case unavailable'; end if;
-  if r.payload<>p_payload then raise exception using errcode='40001',message='Request payload conflict'; end if;
+  if r.payload<>p_payload then raise exception using errcode='PT409',message='Request payload conflict'; end if;
   return r.result;
  end if;
  if a='create' then
@@ -107,7 +107,7 @@ begin
  else
   select * into c from public.crm_closing_cases where id=(p_payload->>'case_id')::uuid for update;
   if not found or not crm_private.closing_allowed(c) then raise exception using errcode='42501',message='Case unavailable'; end if;
-  if c.revision is distinct from (p_payload->>'revision')::integer then raise exception using errcode='40001',message='Revision conflict'; end if;
+  if c.revision is distinct from (p_payload->>'revision')::integer then raise exception using errcode='PT409',message='Revision conflict'; end if;
   if c.phase in ('concluido','cancelado') then raise exception using errcode='22023',message='Case closed'; end if;
  end if;
  -- Keep linked ownership stable until the mutation commits.
@@ -130,7 +130,7 @@ begin
  elsif a='mark_item' then
   select * into i from public.crm_closing_items where id=(p_payload->>'item_id')::uuid and case_id=c.id for update;
   if not found then raise exception using errcode='42501',message='Item unavailable'; end if;
-  if i.revision is distinct from (p_payload->>'item_revision')::integer then raise exception using errcode='40001',message='Item revision conflict'; end if;
+  if i.revision is distinct from (p_payload->>'item_revision')::integer then raise exception using errcode='PT409',message='Item revision conflict'; end if;
   update public.crm_closing_items set status=p_payload->>'status',due_at=(p_payload->>'due_at')::timestamptz,revision=revision+1 where id=i.id;
  elsif a='phase' then
   next_phase:=p_payload->>'phase';
@@ -151,7 +151,7 @@ begin
  values(c.id,c.revision,u,a,jsonb_build_object('case',to_jsonb(c),'items',coalesce((select jsonb_agg(to_jsonb(x) order by x.label) from public.crm_closing_items x where x.case_id=c.id),'[]'::jsonb)));
  -- Only this authenticated owner is notified. No arbitrary recipient or content.
  insert into public.notifications(user_id,title,description,type,entity_type,entity_id,target_path,event_key)
- values(u,'Acompanhamento de fechamento','Prazo ou checklist atualizado; consulte seus casos.','closing_case','proposal',c.proposal_id,'/admin/negocios','closing:'||c.id||':'||c.revision);
+ values(u,'Acompanhamento de fechamento','Prazo ou checklist atualizado; consulte seus casos.','closing_case','proposal',c.proposal_id,'/admin/fechamento','closing:'||c.id||':'||c.revision);
  out_result:=jsonb_build_object('case_id',c.id,'revision',c.revision);
  insert into public.crm_closing_requests values(u,p_request,p_payload,out_result);
  return out_result;
@@ -162,7 +162,7 @@ declare n integer;
 begin
  if auth.uid() is null or not public.can_manage_commercial() then raise exception using errcode='42501',message='Authentication required'; end if;
  insert into public.notifications(user_id,title,description,type,entity_type,entity_id,target_path,event_key)
- select auth.uid(),'Prazo de fechamento vencido','Revise os prazos do caso e das pendencias.','closing_case','proposal',c.proposal_id,'/admin/negocios','closing-due:'||c.id||':'||c.revision
+ select auth.uid(),'Prazo de fechamento vencido','Revise os prazos do caso e das pendencias.','closing_case','proposal',c.proposal_id,'/admin/fechamento','closing-due:'||c.id||':'||c.revision
  from public.crm_closing_cases c where crm_private.closing_allowed(c) and c.phase not in ('concluido','cancelado')
  and (c.due_at<=now() or exists(select 1 from public.crm_closing_items i where i.case_id=c.id and i.status='pendente' and i.due_at<=now()))
  and not exists(select 1 from public.notifications n where n.user_id=auth.uid() and n.event_key='closing-due:'||c.id||':'||c.revision)

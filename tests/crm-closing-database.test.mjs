@@ -43,15 +43,15 @@ test('real database: persistent create/list/checklist/deadline/phases/history/re
  const key=randomUUID(),payload={action:'create',proposal_id:1,kind:'documentacao',due_at:due};
  const c=await command(payload,key);
  assert.deepEqual(await command(payload,key),c);
- await assert.rejects(()=>command({...payload,kind:'financiamento'},key),e=>e.code==='40001');
+ await assert.rejects(()=>command({...payload,kind:'financiamento'},key),e=>e.code==='PT409');
  assert.equal((await db.query('select * from crm_closing_list()')).rows.length,1);
  await command({action:'add_item',case_id:c.case_id,revision:1,label:'identidade',due_at:due});
  let d=await detail(c.case_id), item=d.items[0];
  assert.equal(d.case.revision,2); assert.equal(item.revision,1);
- await assert.rejects(()=>command({action:'deadline',case_id:c.case_id,revision:1,due_at:due}),e=>e.code==='40001');
+ await assert.rejects(()=>command({action:'deadline',case_id:c.case_id,revision:1,due_at:due}),e=>e.code==='PT409');
  const mark={action:'mark_item',case_id:c.case_id,revision:2,item_id:item.id,item_revision:1,status:'conferido',due_at:due};
  const mk=randomUUID(); await command(mark,mk); assert.equal((await command(mark,mk)).revision,3);
- await assert.rejects(()=>command({...mark,revision:3}),e=>e.code==='40001');
+ await assert.rejects(()=>command({...mark,revision:3}),e=>e.code==='PT409');
  await command({action:'deadline',case_id:c.case_id,revision:3,due_at:'2026-12-21T12:00:00Z'});
  await assert.rejects(()=>command({action:'phase',case_id:c.case_id,revision:4,phase:'concluido'}),e=>e.code==='22023');
  let revision=4;
@@ -62,6 +62,7 @@ test('real database: persistent create/list/checklist/deadline/phases/history/re
  assert.equal(d.history[0].snapshot.items.length,0); assert.equal(d.history[1].snapshot.items[0].status,'pendente');
  assert.equal(d.items[0].status,'conferido'); assert.equal(d.items[0].revision,2);
  assert.equal((await db.query('select * from notifications')).rows.length,9);
+ assert.ok((await db.query('select target_path from notifications')).rows.every(n=>n.target_path==='/admin/fechamento'));
  await assert.rejects(()=>command({action:'deadline',case_id:c.case_id,revision:9,due_at:due}),e=>e.code==='22023');
  } finally {await db.close();}
 });
@@ -120,6 +121,7 @@ test('real database: due notifications are owner-only, bounded and idempotent',a
  for(const id of [B,M,D]) {await as(id); assert.equal(await notify(),0);}
  await as(A); assert.equal(await notify(),1); assert.equal(await notify(),0);
  assert.equal((await db.query('select * from notifications')).rows.length,2);
+ assert.ok((await db.query('select target_path from notifications')).rows.every(n=>n.target_path==='/admin/fechamento'));
  await as(null,'anon'); await denied(notify);
  } finally {await db.close();}
 });
@@ -158,6 +160,19 @@ test('real database: stable bounded pagination and deleted relationship denial',
  await db.exec('reset role'); await db.exec('update properties set deleted_at=now() where id=1'); await as(A);
  await denied(()=>detail(c.case_id));
  await denied(()=>command({action:'deadline',case_id:c.case_id,revision:1,due_at:due}));
+ assert.equal((await db.query('select * from crm_closing_list()')).rows.length,0);
+ } finally {await db.close();}
+});
+test('database serialization failures propagate as 40001, not business PT409',async()=>{
+ const {db,as,command}=await setup();
+ try {
+ await db.exec('reset role');
+ // Fault injection verifies the RPC never catches/remaps database serialization errors.
+ await db.exec(`create function public.closing_test_serialization() returns trigger language plpgsql as $$
+ begin raise serialization_failure using message='Injected database serialization failure'; end $$;
+ create trigger closing_test_serialization before insert on crm_closing_history for each row execute function public.closing_test_serialization();`);
+ await as(A);
+ await assert.rejects(()=>command({action:'create',proposal_id:1,kind:'documentacao',due_at:due}),e=>e.code==='40001');
  assert.equal((await db.query('select * from crm_closing_list()')).rows.length,0);
  } finally {await db.close();}
 });
