@@ -1,4 +1,4 @@
-import { Deals } from "@/components/crm/Deals";
+import { CommercialWorkspace } from "@/components/crm/CommercialWorkspace";
 export default function DealsPage() {
-  return <Deals />;
+  return <CommercialWorkspace />;
 }

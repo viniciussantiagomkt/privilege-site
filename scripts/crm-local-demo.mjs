@@ -2,18 +2,25 @@
 import { createServer, request } from "node:http";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
+import path from "node:path";
+import { createLocalCommerce } from "./crm-local-commerce.mjs";
 import { DEMO_PROFILES, demoData } from "../tests/fixtures/operational-demo-data.mjs";
 if (!process.argv.includes("--local-fixtures")) throw Error("Explicit --local-fixtures required");
-const frontPort = Number(process.env.CRM_DEMO_PORT || 3210), nextPort = frontPort + 1, apiPort = frontPort + 2;
+const persistentCommerce = process.argv.includes("--persistent-commerce");
+const frontPort = Number(process.env.CRM_DEMO_PORT || (persistentCommerce ? 3230 : 3210)), nextPort = frontPort + 1, apiPort = frontPort + 2;
 if (!Number.isInteger(frontPort) || frontPort < 1024 || apiPort > 65535) throw Error("Invalid loopback demo port");
 const origin = `http://127.0.0.1:${frontPort}`, apiOrigin = `http://127.0.0.1:${apiPort}`;
 const data = demoData(), tokens = new Map(), refresh = new Map(), key = randomBytes(32);
+const commerce = persistentCommerce ? await createLocalCommerce({
+  storageDir: process.env.CRM_LOCAL_COMMERCE_DIR || path.join(process.env.LOCALAPPDATA || "", "PrivilegeCRM-Operations", "commerce-20261203-v1"),
+  data, profiles: DEMO_PROFILES,
+}) : null;
 const encode = v => Buffer.from(JSON.stringify(v)).toString("base64url");
 function session(profile) {
   const user = { id: profile.id, email: `${profile.alias}@example.invalid`, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
   const exp = Math.floor(Date.now() / 1000) + 3600, parts = encode({ alg: "HS256", typ: "JWT" }) + "." + encode({ sub: profile.id, aud: "authenticated", role: "authenticated", exp });
   const token = parts + "." + createHmac("sha256", key).update(parts).digest("base64url"), r = randomUUID();
-  tokens.set(token, { profile, exp }); refresh.set(r, profile);
+  tokens.set(token, { profile, exp, refreshToken: r }); refresh.set(r, profile);
   return { access_token: token, refresh_token: r, token_type: "bearer", expires_at: exp, expires_in: 3600, user };
 }
 function scoped(table, profile) {
@@ -35,11 +42,15 @@ const api = createServer(async (req, res) => {
     const p = url.searchParams.get("grant_type") === "refresh_token" ? refresh.get(body.refresh_token) : body.password === "demo-local-only" && DEMO_PROFILES.find(p => `${p.alias}@example.invalid` === body.email);
     return p ? send(session(p)) : send({ code: "invalid_credentials" }, 400);
   }
-  if (url.pathname === "/auth/v1/logout") { tokens.delete(bearer);res.writeHead(204);return res.end(); }
+  if (url.pathname === "/auth/v1/logout") { if (stored?.refreshToken) refresh.delete(stored.refreshToken); tokens.delete(bearer);res.writeHead(204);return res.end(); }
   if (url.pathname === "/auth/v1/user") return profile ? send({ id: profile.id, email: `${profile.alias}@example.invalid`, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} }) : send({ message: "Session absent" }, 401);
   if (!profile) return send({ code: "42501", message: "Local fixture session required" }, 401);
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     const rpc = url.pathname.split("/").at(-1);
+    if (typeof commerce !== "undefined" && commerce?.supports(rpc)) {
+      try { return send(await commerce.rpc(profile, rpc, body)); }
+      catch (error) { return send({ code: error.code || "LOCAL_DB_ERROR", message: error.message }, error.code === "42501" ? 403 : error.code === "PT409" || error.code === "23505" ? 409 : 400); }
+    }
     if (rpc === "current_user_role") return send(profile.role);
     if (rpc === "crm_eligible_brokers") return send(data.brokers.filter(b => b.active && ["broker", "corretor"].includes(b.role)));
     if (rpc === "crm_save_property_media") {
@@ -53,7 +64,17 @@ const api = createServer(async (req, res) => {
     // Unsupported writes never fall through to a real provider or report success.
     return send({ code: "PGRST202", message: "RPC not implemented in local fixtures" }, 404);
   }
-  const table = url.pathname.split("/").at(-1);let rows = scoped(table, profile);
+  const table = url.pathname.split("/").at(-1);
+  if (typeof commerce !== "undefined" && commerce?.hasTable(table)) {
+    try {
+      const rows = await commerce.rest(profile, table, req.method, url, body);
+      res.setHeader("Content-Range", rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0");
+      const single = String(req.headers.accept || "").includes("vnd.pgrst.object");
+      if (single && rows.length !== 1) return send({ code: "PGRST116", details: `Results contain ${rows.length} rows`, message: "JSON object requested, multiple (or no) rows returned" }, 406);
+      return send(single ? rows[0] || null : rows, req.method === "POST" ? 201 : 200);
+    } catch (error) { return send({ code: error.code || "LOCAL_DB_ERROR", message: error.message }, error.code === "42501" ? 403 : error.code === "PT409" || error.code === "23505" ? 409 : 400); }
+  }
+  let rows = scoped(table, profile);
   for (const [field, condition] of url.searchParams) { if (condition.startsWith("eq.")) rows = rows.filter(r => String(r[field]) === condition.slice(3));if (condition === "is.null") rows = rows.filter(r => r[field] == null); }
   if (["POST", "PATCH"].includes(req.method)) {
     if (table === "properties") {
@@ -100,6 +121,7 @@ const api = createServer(async (req, res) => {
 await new Promise((resolve, reject) => { api.once("error", reject);api.listen(apiPort, "127.0.0.1", resolve); });
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(PATH|SystemRoot|WINDIR|TEMP|TMP|USERPROFILE|LOCALAPPDATA|APPDATA|ProgramFiles|ProgramFiles\(x86\)|ComSpec|PATHEXT)$/i.test(k)));
 Object.assign(env, { NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_CRM_DEMO: "synthetic-loopback", NEXT_PUBLIC_SUPABASE_URL: apiOrigin, NEXT_PUBLIC_SUPABASE_ANON_KEY: "synthetic-local-fixture-only", NEXT_PUBLIC_SITE_URL: origin, VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "local/crm-demo" });
+if (commerce) env.NEXT_PUBLIC_CRM_COMMERCE = "persistent-postgres";
 const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", ...(process.argv.includes("--webpack") ? ["--webpack"] : []), "--hostname", "127.0.0.1", "--port", String(nextPort)], { env, stdio: ["ignore", "pipe", "pipe"] });
 child.stdout.on("data", d => process.stdout.write(d));child.stderr.on("data", d => process.stderr.write(d));
 const front = createServer((req, res) => {
@@ -115,7 +137,8 @@ front.on("upgrade", (req, socket, head) => {
   upstream.on("error", () => socket.destroy());upstream.end();
 });
 await new Promise((resolve, reject) => { front.once("error", reject);front.listen(frontPort, "127.0.0.1", resolve); });
-console.log(`LOCAL SYNTHETIC CRM: ${origin}/login; account a@example.invalid; password demo-local-only; local agenda, draft properties and owner links in memory only.`);
-const stop = () => { process.stdin.pause();child.kill();api.close();front.close(); };
+console.log(`LOCAL SYNTHETIC CRM: ${origin}/login; account a@example.invalid; password demo-local-only; ${commerce ? "commerce stored in private local PostgreSQL; no remote provider" : "local agenda, draft properties and owner links in memory only"}.`);
+let stopping = false;
+const stop = async () => { if (stopping) return; stopping = true; process.stdin.pause();child.kill();api.close();front.close();await commerce?.close(); };
 process.on("SIGTERM", stop);process.on("SIGINT", stop);child.on("exit", () => { api.close();front.close(); });
 process.stdin.on("data", value => { if (String(value).trim() === "stop") stop(); });

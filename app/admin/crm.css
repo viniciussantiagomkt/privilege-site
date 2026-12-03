@@ -985,6 +985,44 @@
 .crm-dialog.wide {
   max-width: 1100px;
 }
+.crm-commerce {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.crm-commerce form { margin-block: 16px; }
+.crm-commerce fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+  padding: 12px 0;
+}
+.crm-commerce label { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.crm-commerce input:not([type="checkbox"]),
+.crm-commerce select,
+.crm-commerce textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  font: inherit;
+  font-size: 14px;
+}
+.crm-commerce button {
+  min-height: 42px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.crm-commerce ul,
+.crm-commerce ol { display: grid; gap: 12px; margin-block: 16px; padding-left: 0; list-style: none; }
+.crm-commerce li { min-width: 0; }
+.crm-commerce summary { cursor: pointer; padding-block: 8px; }
 .crm-dialog::backdrop {
   background: #030f1875;
   backdrop-filter: blur(5px);

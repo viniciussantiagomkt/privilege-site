@@ -26,6 +26,8 @@ import {
   Link2,
   Zap,
   Landmark,
+  ClipboardList,
+  Wallet,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { initials, matches, dateTime } from "@/lib/crm/model";
@@ -40,6 +42,9 @@ export const NAV = [
   { href: "/admin/contatos", label: "Clientes e proprietários", icon: Users },
   { href: "/admin/agenda", label: "Agenda e tarefas", icon: CalendarDays },
   { href: "/admin/negocios", label: "Propostas e vendas", icon: Handshake },
+  { href: "/admin/parcerias", label: "Parcerias autorizadas", icon: Users },
+  { href: "/admin/fechamento", label: "Financiamento e documentos", icon: ClipboardList },
+  { href: "/admin/comissoes", label: "Comissões e recebimentos", icon: Wallet },
   { href: "/admin/campanhas", label: "Campanhas e origem", icon: Megaphone },
   { href: "/admin/analytics", label: "Resultados do site", icon: BarChart3 },
   { href: "/admin/marketing", label: "Central de Marketing", icon: Megaphone },
@@ -54,7 +59,7 @@ export const NAV = [
 ];
 const NAV_GROUPS = [
   { label: "Meu Trabalho", paths: ["/admin/meu-trabalho", "/admin/leads", "/admin/agenda"] },
-  { label: "Carteira", paths: ["/admin/imoveis", "/admin/contatos", "/admin/negocios"] },
+  { label: "Carteira", paths: ["/admin/imoveis", "/admin/contatos", "/admin/negocios", "/admin/parcerias", "/admin/fechamento", "/admin/comissoes"] },
   { label: "Marketing", paths: ["/admin/marketing", "/admin/apresentacoes", "/admin/campanhas", "/admin/empreendimentos"] },
   { label: "Gestão", paths: ["/admin", "/admin/analytics", "/admin/automacoes", "/admin/equipe"] },
 ];
@@ -155,7 +160,7 @@ export function CrmShell({ children }: { children: ReactNode }) {
             <span className="crm-live-dot" />
             <div>
               <strong>{localDemo ? "Demonstração local" : "Ambiente de homologação"}</strong>
-              <p>{localDemo ? "Dados sintéticos em memória" : "Dados do staging"}</p>
+              <p>{localDemo ? process.env.NEXT_PUBLIC_CRM_COMMERCE === "persistent-postgres" ? "PostgreSQL local · dados sintéticos" : "Dados sintéticos em memória" : "Dados do staging"}</p>
             </div>
           </div>
           <a href="/" target="_blank" rel="noreferrer">

@@ -34,10 +34,10 @@ import {
   type Task,
   dateTime,
 } from "@/lib/crm/model";
-export function Deals() {
+export function Deals({ salesOnly = false }: { salesOnly?: boolean } = {}) {
   const ctx = useWorkspace();
   const canRegisterSale = ["broker", "corretor"].includes(ctx.role) && ctx.data.brokers.some(b => b.id === ctx.userId && b.active);
-  const [tab, setTab] = useState("proposals");
+  const [tab, setTab] = useState(salesOnly ? "sales" : "proposals");
   const [form, setForm] = useState("");
   const [selected, setSelected] = useState<
     Proposal | Negotiation | Sale | null
@@ -59,7 +59,7 @@ export function Deals() {
     setTab("negotiations");
     setForm("negotiation");
   }
-  useEntityIntent({
+  useEntityIntent(salesOnly ? {} : {
     "new:proposal": () => { setSelected(null); setTab("proposals"); setForm("proposal"); return true; },
     "new:negotiation": () => { setSelected(null); setProposalSeed(null); setTab("negotiations"); setForm("negotiation"); return true; },
     proposal: (id) => { const row = ctx.data.proposals.find(p => p.id === id); if (!row) return false; setSelected(row); setTab("proposals"); setForm("proposal"); return true; },
@@ -218,11 +218,11 @@ export function Deals() {
     <>
       <PageHeading
         eyebrow="Fechamento de negócios"
-        title="Propostas e vendas"
+        title={salesOnly ? "Vendas e fechamento" : "Propostas e vendas"}
         description="Acompanhe condições, negociações e resultados até o fechamento."
         action={
           <>
-            <Button
+            {!salesOnly && <Button
               secondary
               onClick={() => {
                 setSelected(null);
@@ -231,7 +231,7 @@ export function Deals() {
               }}
             >
               Abrir negociação
-            </Button>
+            </Button>}
             {(tab !== "sales" || canRegisterSale) && <NewButton
               onClick={() => {
                 setSelected(null);
@@ -285,10 +285,10 @@ export function Deals() {
           icon={<TrendingUp size={18} />}
         />
       </div>
-      {!ctx.loading && !ctx.errors.proposals && <section className="crm-ops" aria-label="Acompanhamento das minhas propostas"><header className="crm-ops-heading"><h2>Próximos passos do negócio</h2></header>
+      {!salesOnly && !ctx.loading && !ctx.errors.proposals && <section className="crm-ops" aria-label="Acompanhamento das minhas propostas"><header className="crm-ops-heading"><h2>Próximos passos do negócio</h2></header>
         {proposalGaps(ctx.data, ctx.userId).length ? proposalGaps(ctx.data, ctx.userId).slice(0, 5).map(({ proposal, gaps }) => <div className="crm-ops-row" key={proposal.id}><div><h3>Proposta #{proposal.id}</h3><p>{gaps.join(" · ") || "Cadastro conferido nos dados carregados"}</p><small>{proposal.status.replaceAll("_", " ")} · {proposal.value ? money(proposal.value) : "Valor pendente"}</small></div><Button secondary onClick={() => { setSelected(proposal); setForm("proposal"); }}>Conferir proposta</Button></div>) : <p className="crm-ops-empty">Nenhuma proposta pessoal em acompanhamento.</p>}
       </section>}
-      <div className="crm-tab-bar">
+      {!salesOnly && <div className="crm-tab-bar">
         <button
           className={tab === "proposals" ? "active" : ""}
           onClick={() => {
@@ -316,7 +316,7 @@ export function Deals() {
         >
           Vendas registradas
         </button>
-      </div>
+      </div>}
       {tab !== "sales" && (
         <div className="crm-toolbar">
           <select

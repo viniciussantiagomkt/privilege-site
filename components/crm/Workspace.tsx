@@ -71,6 +71,9 @@ const modules: Record<string, (keyof WorkspaceData)[]> = {
     "clients",
     "properties",
   ],
+  "/admin/parcerias": [],
+  "/admin/fechamento": ["proposals", "clients", "properties"],
+  "/admin/comissoes": ["sales", "properties"],
   "/admin/marketing": ["properties", "leads", "clients", ...marketingTables],
   "/admin/apresentacoes": [
     "properties",
