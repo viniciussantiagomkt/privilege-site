@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase";
 import { usePathname, useSearchParams } from "next/navigation";
 import { WORK_TABLES, workTab } from "@/lib/crm/broker-workspace";
 import { EMPTY_DATA, type WorkspaceData } from "@/lib/crm/model";
+import { previewTables, restrictedCrmPreview } from "@/lib/crm/preview-policy";
 interface Result {
   error: { message: string } | null;
 }
@@ -50,7 +51,7 @@ const marketingTables: (keyof WorkspaceData)[] = tables.filter((t) =>
   /^(marketing_|asset_|develop)/.test(t),
 );
 const modules: Record<string, (keyof WorkspaceData)[]> = {
-  "/admin": ["leads", "properties", "sales", "tasks", "visits"],
+  "/admin": ["leads", "properties", "sales", "tasks", "visits", "clients"],
   "/admin/campanhas": ["crm_campaigns", "crm_lead_attributions", "leads", "properties", "developments"],
   "/admin/leads": [
     "crm_lead_attributions",
@@ -63,7 +64,7 @@ const modules: Record<string, (keyof WorkspaceData)[]> = {
   ],
   "/admin/contatos": ["clients", "leads", "properties", "crm_contact_links"],
   "/admin/agenda": ["tasks", "visits", "clients", "leads", "properties"],
-  "/admin/imoveis": ["properties", "leads", "clients", ...marketingTables],
+  "/admin/imoveis": ["properties", "leads", "clients", "crm_contact_links", ...marketingTables],
   "/admin/negocios": [
     "proposals",
     "negotiations",
@@ -128,7 +129,8 @@ async function allRows(table: keyof WorkspaceData) {
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const tab = pathname === "/admin/meu-trabalho" ? workTab(searchParams.get("aba")) : null;
+  const requestedTab = pathname === "/admin/meu-trabalho" ? workTab(searchParams.get("aba")) : null;
+  const tab = restrictedCrmPreview && requestedTab === "negocios" ? "hoje" : requestedTab;
   const scope = tab ? `${pathname}:${tab}` : pathname;
   const [loadedScope, setLoadedScope] = useState("");
   const [unreadCount, setUnreadCount] = useState<number | null>(null);
@@ -199,13 +201,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setUserId(user.id);
     setEmail(user.email || "");
     setRole(dbRole);
-    const requested = [
+    const requested = previewTables([
       ...new Set<keyof WorkspaceData>([
         "brokers",
         "notifications",
         ...(tab ? WORK_TABLES[tab] : modules[pathname] || []),
       ]),
-    ];
+    ]);
     const [result, countResult] = await Promise.all([
       Promise.allSettled(requested.map(allRows)),
       supabase.rpc("crm_unread_notification_count"),

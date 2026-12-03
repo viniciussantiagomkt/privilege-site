@@ -4,6 +4,8 @@ import { resolvePreviewMediaPolicy } from "./lib/preview-media-build.mjs";
 
 // Fail before build-time data fetching if this review branch is accidentally deployed.
 const reviewBranch =
+  process.env.VERCEL_GIT_COMMIT_REF === "codex/crm-preview-minimal-gate-20261126" ||
+  process.env.VERCEL_GIT_COMMIT_REF === "codex/crm-operational-priority-20261125" ||
   process.env.VERCEL_GIT_COMMIT_REF === "work/crm-broker-quick-service-20261104" ||
   process.env.VERCEL_GIT_COMMIT_REF?.startsWith("work/crm-campaign-") ||
   process.env.VERCEL_GIT_COMMIT_REF ===
@@ -34,6 +36,7 @@ if (reviewBranch) {
 
 const nextConfig: NextConfig = {
   env: {
+    PRIVILEGE_CRM_RELEASE_POLICY: ["codex/crm-operational-priority-20261125", "codex/crm-preview-minimal-gate-20261126"].includes(process.env.VERCEL_GIT_COMMIT_REF || "") ? "restricted" : "standard",
     PRIVILEGE_MEDIA_POLICY: resolvePreviewMediaPolicy({
       VERCEL_ENV: process.env.VERCEL_ENV,
       VERCEL_GIT_COMMIT_REF: process.env.VERCEL_GIT_COMMIT_REF,

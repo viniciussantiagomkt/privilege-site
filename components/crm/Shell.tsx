@@ -2,6 +2,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { restrictedCrmPreview } from "@/lib/crm/preview-policy";
 import { Fragment, useState, type ReactNode } from "react";
 import {
   LayoutDashboard,
@@ -59,6 +60,7 @@ const NAV_GROUPS = [
   { label: "Gestão", paths: ["/admin", "/admin/analytics", "/admin/automacoes", "/admin/equipe"] },
 ];
 export function CrmShell({ children }: { children: ReactNode }) {
+  const localDemo = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_CRM_DEMO === "synthetic-loopback" && /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(process.env.NEXT_PUBLIC_SUPABASE_URL || "");
   const path = usePathname();
   const ctx = useWorkspace();
   const [collapsed, setCollapsed] = useState(false);
@@ -130,7 +132,7 @@ export function CrmShell({ children }: { children: ReactNode }) {
         <nav aria-label="Navegação CRM">
           {NAV_GROUPS.map(group => <Fragment key={group.label}>
           <p className="crm-nav-group">{group.label}</p>
-          {group.paths.map(href => NAV.find(n => n.href === href)!).filter(n=>n.href!=="/admin/analytics"||ctx.operations).map((n) => (
+          {group.paths.map(href => NAV.find(n => n.href === href)!).filter(n => !restrictedCrmPreview || ["/admin", "/admin/meu-trabalho", "/admin/leads", "/admin/imoveis", "/admin/contatos", "/admin/agenda"].includes(n.href)).filter(n=>n.href!=="/admin/analytics"||ctx.operations).map((n) => (
             <Link
               key={n.href}
               href={n.href}
@@ -153,8 +155,8 @@ export function CrmShell({ children }: { children: ReactNode }) {
           <div className="crm-sidebar-note">
             <span className="crm-live-dot" />
             <div>
-              <strong>Ambiente de homologação</strong>
-              <p>Dados do staging</p>
+              <strong>{localDemo ? "Demonstração local" : "Ambiente de homologação"}</strong>
+              <p>{localDemo ? "Dados sintéticos em memória" : "Dados do staging"}</p>
             </div>
           </div>
           <a href="/" target="_blank" rel="noreferrer">

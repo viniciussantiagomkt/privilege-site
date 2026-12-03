@@ -24,10 +24,12 @@ import {
   initials,
 } from "@/lib/crm/model";
 import { supabase } from "@/lib/supabase";
+import { DailyPlan } from "./DailyPlan";
+import { restrictedCrmPreview } from "@/lib/crm/preview-policy";
 export function Dashboard() {
   const { data, userId, operations, loading, busy, run } = useWorkspace();
   const [scope, setScope] = useState("team");
-  if (operations && scope === "team") return <ManagementOverview onPersonal={() => setScope("mine")} />;
+  if (operations && scope === "team" && !restrictedCrmPreview) return <ManagementOverview onPersonal={() => setScope("mine")} />;
   const mine = true;
   const leads = data.leads.filter((l) => !mine || l.broker_id === userId);
   const properties = data.properties.filter(
@@ -71,7 +73,7 @@ export function Dashboard() {
         description="Sua operação imobiliária, em um só lugar."
         action={
           <>
-            {operations && (
+            {operations && !restrictedCrmPreview && (
               <select
                 aria-label="Escopo do dashboard"
                 className="crm-scope-select"
@@ -116,13 +118,14 @@ export function Dashboard() {
           />
           <Metric
             label="Vendas neste mês"
-            value={money(
+            value={restrictedCrmPreview ? "Indisponível" : money(
               monthSales.reduce((a, s) => a + Number(s.value || 0), 0),
             )}
-            detail={`${monthSales.length} fechamento${monthSales.length === 1 ? "" : "s"} registrado${monthSales.length === 1 ? "" : "s"}`}
+            detail={restrictedCrmPreview ? "Fora do escopo desta homologação" : `${monthSales.length} fechamento${monthSales.length === 1 ? "" : "s"} registrado${monthSales.length === 1 ? "" : "s"}`}
             icon={<Wallet size={18} />}
           />
         </div>
+        <DailyPlan limit={3} />
         <div className="crm-dashboard-grid">
           <Panel
             title="Novas oportunidades"

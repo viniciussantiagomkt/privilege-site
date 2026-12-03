@@ -2,6 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
+      "codex/crm-preview-minimal-gate-20261126": false,
+      "codex/crm-operational-priority-20261125": false,
       "work/crm-stage03f-controlled-fixes-20261109": false,
       "work/crm-integration-security-diagnosis-20261019": false,
       "work/crm-staging-audit-20261008": false,

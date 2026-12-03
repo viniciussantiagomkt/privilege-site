@@ -198,6 +198,7 @@ function render({
   errors = {},
   role = "broker",
   rows = data,
+  restricted = false,
 } = {}) {
   const ctx = {
     userId: "fixture",
@@ -212,6 +213,7 @@ function render({
   const workspace = { useWorkspace: () => ctx };
   const ui = load("../components/crm/UI.tsx", { "./Workspace": workspace });
   const { BrokerWorkspace } = load("../components/crm/BrokerWorkspace.tsx", {
+    "@/lib/crm/preview-policy": { restrictedCrmPreview: restricted },
     "./Workspace": workspace,
     "./UI": ui,
     "next/navigation": { useRouter: () => ({ replace() {} }) },
@@ -225,6 +227,8 @@ function render({
     "./LeadHistory": {},
     "./ContactWhatsAppLink": {},
     "./ClientService": {},
+    "./DailyPlan": { DailyPlan: () => null },
+    "./AgendaEditor": { AgendaEditor: () => null },
   });
   return renderToStaticMarkup(createElement(BrokerWorkspace));
 }
@@ -256,4 +260,12 @@ test("real markup has accessible tabs, one shared search scope and no simulated 
   assert.ok(!html.includes("<input"));
   assert.ok(!html.includes("comissões"));
   assert.ok(!render({ role: "visitor" }).includes("work-add-options"));
+});
+
+test("restricted Preview removes business tab and proposal action, including direct tab intent", () => {
+  const html = render({ restricted: true, tab: "negocios" });
+  assert.equal((html.match(/role="tab"/g) || []).length, 3);
+  assert.ok(!html.includes('id="work-tab-negocios"'));
+  assert.ok(!html.includes('href="/admin/negocios'));
+  assert.ok(html.includes('id="work-tab-hoje"'));
 });
