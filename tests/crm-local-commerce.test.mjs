@@ -11,6 +11,26 @@ test("local commerce adapter uses real portfolio RLS and durable writes, never a
   const url = query => new URL("http://127.0.0.1/rest/v1/" + query);
   try {
     assert.equal((await store.rest(a, "clients", "GET", url("clients"))).length, 2);
+    const page = await store.rest(a, "clients", "GET", url("clients?select=id,name&order=id.desc&offset=1&limit=1"));
+    assert.equal(page.length, 1);
+    assert.equal(page[0].id, 1);
+    assert.deepEqual(Object.keys(page[0]).sort(), ["id", "name"]);
+    assert.equal(page.totalCount, 2);
+    assert.equal(page.offset, 1);
+    const foreignCount = await store.rest(b, "clients", "GET", url("clients?id=eq.1&select=id"));
+    assert.equal(foreignCount.totalCount, 0);
+    assert.equal(JSON.stringify(page).includes("totalCount"), false);
+    await assert.rejects(store.rest(a, "clients", "GET", url("clients?select=id,secret")), { code: "22023" });
+    await assert.rejects(store.rest(a, "clients", "GET", url("clients?order=id.desc;drop")), { code: "22023" });
+    await assert.rejects(store.rest(a, "clients", "GET", url("clients?offset=-1")), { code: "22023" });
+    await assert.rejects(store.rest(a, "clients", "GET", url("clients?limit=502")), { code: "22023" });
+    assert.equal((await store.rest(a, "crm_automation_preferences", "GET", url("crm_automation_preferences?order=owner_id"))).length, 0);
+    const preference = { owner_id: a.id, share_followup: true, followup_days: 3 };
+    await store.rest(a, "crm_automation_preferences", "POST", url("crm_automation_preferences"), preference, { mergeDuplicates: true });
+    await store.rest(a, "crm_automation_preferences", "POST", url("crm_automation_preferences"), { ...preference, followup_days: 7 }, { mergeDuplicates: true });
+    assert.equal((await store.rest(a, "crm_automation_preferences", "GET", url("crm_automation_preferences")))[0].followup_days, 7);
+    assert.equal((await store.rest(b, "crm_automation_preferences", "GET", url("crm_automation_preferences"))).length, 0);
+    await assert.rejects(store.rest(b, "crm_automation_preferences", "POST", url("crm_automation_preferences"), preference, { mergeDuplicates: true }), { code: "42501" });
     assert.equal((await store.rest(b, "clients", "GET", url("clients?id=eq.1"))).length, 0);
     const changed = await store.rest(b, "clients", "PATCH", url("clients?id=eq.1"), { notes: "Foreign change" });
     assert.equal(changed.length, 0);

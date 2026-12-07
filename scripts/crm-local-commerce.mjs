@@ -9,6 +9,7 @@ const qid = name => {
   return `"${name}"`;
 };
 const tables = new Set(["brokers", "clients", "properties", "leads", "tasks", "visits", "proposals", "negotiations", "sales", "notifications", "crm_contact_links", "crm_campaigns", "crm_lead_attributions", "crm_event_log"]);
+for (const table of ["developers", "developments", "development_units", "marketing_assets", "asset_versions", "asset_relations", "marketing_collections", "marketing_collection_items", "marketing_favorites", "marketing_shares", "marketing_share_events", "asset_imports", "crm_automation_preferences", "lead_transfer_requests"]) tables.add(table);
 const proposals = ["crm_partnerships_v1.sql", "crm_closing_cases_v1.sql", "crm_sale_commissions_v1.sql", "crm_proposal_workflow_v1.sql", "crm_sale_commissions_partnership_bridge_v1.sql", "crm_commercial_module_links_v1.sql"];
 const readSql = async name => (await readFile(name, "utf8")).replace(/\r\n/g, "\n");
 
@@ -64,7 +65,9 @@ export async function createLocalCommerce({ storageDir, data, profiles, memory =
       or p.proname in ('current_user_role','crm_unread_notification_count','crm_read_notification','crm_eligible_brokers',
        'crm_save_quick_client','crm_client_timeline','crm_record_client_contact','crm_management_metrics',
        'crm_save_campaign','crm_capture_campaign_lead','crm_record_contact','crm_save_proposal','crm_save_negotiation',
-       'crm_sale_review_queue','crm_review_sale'))`)).rows;
+       'crm_sale_review_queue','crm_review_sale','crm_confirm_presentation_share',
+       'crm_assign_lead','crm_request_lead_transfer','crm_accept_lead_transfer','crm_transfer_candidates',
+       'crm_archive_lead','crm_archive_client','crm_restore_lead','crm_restore_client'))`)).rows;
     const rpcs = new Map();
     for (const row of rpcRows) {
       if (rpcs.has(row.name)) throw Error("Overloaded local RPC requires an explicit adapter");
@@ -106,7 +109,7 @@ export async function createLocalCommerce({ storageDir, data, profiles, memory =
           return Object.keys(result.rows[0]).length === 1 ? Object.values(result.rows[0])[0] : result.rows[0];
         });
       },
-      async rest(profile, table, method, url, body) {
+      async rest(profile, table, method, url, body, options = {}) {
         if (!tables.has(table)) throw Error("Table unavailable");
         return actor(profile, async () => {
           const values = [], clauses = [];
@@ -123,14 +126,38 @@ export async function createLocalCommerce({ storageDir, data, profiles, memory =
           }
           const where = clauses.length ? " where " + clauses.join(" and ") : "";
           if (["GET", "HEAD"].includes(method)) {
-            const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit")) || 500));
-            return (await db.query(`select * from public.${qid(table)}${where} order by ${table === "brokers" ? "name,id" : "id"} limit ${limit}`, values)).rows;
+            const integer = (name, fallback, max) => {
+              const raw = url.searchParams.get(name);
+              if (raw === null) return fallback;
+              if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) > max) throw Object.assign(Error("Invalid local pagination"), { code: "22023" });
+              return Number(raw);
+            };
+            // Workspace asks for 501 to detect portfolios exceeding its visible bound.
+            const limit = integer("limit", 500, 501), offset = integer("offset", 0, 1000000);
+            const selection = url.searchParams.get("select") || "*";
+            const projection = selection === "*" ? "*" : selection.split(",").map(column => {
+              if (!columns.has(column)) throw Object.assign(Error("Unsupported local projection"), { code: "22023" });
+              return qid(column);
+            }).join(",");
+            const ordering = (url.searchParams.get("order") || (columns.has("id") ? "id.asc" : "owner_id.asc")).split(",").map(term => {
+              const match = /^([a-z_][a-z0-9_]*)(?:\.(asc|desc))?(?:\.(nullsfirst|nullslast))?$/.exec(term);
+              if (!match || !columns.has(match[1])) throw Object.assign(Error("Unsupported local order"), { code: "22023" });
+              return `${qid(match[1])} ${match[2] || "asc"}${match[3] ? ` nulls ${match[3] === "nullsfirst" ? "first" : "last"}` : ""}`;
+            }).join(",");
+            const total = Number((await db.query(`select count(*) as total from public.${qid(table)}${where}`, values)).rows[0].total);
+            const rows = (await db.query(`select ${projection} from public.${qid(table)}${where} order by ${ordering} limit ${limit} offset ${offset}`, values)).rows;
+            Object.defineProperties(rows, { totalCount: { value: total }, offset: { value: offset } });
+            return rows;
           }
           if (!["POST", "PATCH"].includes(method) || !body || Array.isArray(body) || typeof body !== "object") throw Object.assign(Error("Unsupported local operation"), { code: "42501" });
           const keys = Object.keys(body);
           if (!keys.length || keys.some(k => !columns.has(k) || ["id", "created_at"].includes(k))) throw Object.assign(Error("Invalid write fields"), { code: "22023" });
           if (method === "PATCH" && !/^eq\.[1-9]\d*$/.test(url.searchParams.get("id") || "")) throw Object.assign(Error("Exact target required"), { code: "42501" });
           const params = keys.map(k => body[k] && typeof body[k] === "object" && !Array.isArray(body[k]) ? JSON.stringify(body[k]) : body[k]);
+          if (method === "POST" && table === "crm_automation_preferences" && options.mergeDuplicates) {
+            if (body.owner_id !== profile.id || keys.some(k => !["owner_id", "share_followup", "followup_days", "updated_at"].includes(k))) throw Object.assign(Error("Own automation preference required"), { code: "42501" });
+            return (await db.query(`insert into public.crm_automation_preferences (${keys.map(qid).join(",")}) values (${params.map((_, i) => `$${i + 1}`).join(",")}) on conflict(owner_id) do update set ${keys.filter(k => k !== "owner_id").map(k => `${qid(k)}=excluded.${qid(k)}`).join(",")} returning *`, params)).rows;
+          }
           if (method === "PATCH") {
             const shifted = where.replace(/\$(\d+)/g, (_, n) => `$${Number(n) + params.length}`);
             return (await db.query(`update public.${qid(table)} set ${keys.map((k, i) => `${qid(k)}=$${i + 1}`).join(",")}${shifted} returning *`, [...params, ...values])).rows;

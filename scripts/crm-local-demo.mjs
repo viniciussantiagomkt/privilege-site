@@ -7,12 +7,14 @@ import { createLocalCommerce } from "./crm-local-commerce.mjs";
 import { DEMO_PROFILES, demoData } from "../tests/fixtures/operational-demo-data.mjs";
 if (!process.argv.includes("--local-fixtures")) throw Error("Explicit --local-fixtures required");
 const persistentCommerce = process.argv.includes("--persistent-commerce");
-const frontPort = Number(process.env.CRM_DEMO_PORT || (persistentCommerce ? 3230 : 3210)), nextPort = frontPort + 1, apiPort = frontPort + 2;
+const operationalCandidate = process.argv.includes("--operational-candidate");
+if (operationalCandidate && !persistentCommerce) throw Error("Operational candidate requires persistent PostgreSQL");
+const frontPort = Number(process.env.CRM_DEMO_PORT || (operationalCandidate ? 3260 : persistentCommerce ? 3230 : 3210)), nextPort = frontPort + 1, apiPort = frontPort + 2;
 if (!Number.isInteger(frontPort) || frontPort < 1024 || apiPort > 65535) throw Error("Invalid loopback demo port");
 const origin = `http://127.0.0.1:${frontPort}`, apiOrigin = `http://127.0.0.1:${apiPort}`;
 const data = demoData(), tokens = new Map(), refresh = new Map(), key = randomBytes(32);
 const commerce = persistentCommerce ? await createLocalCommerce({
-  storageDir: process.env.CRM_LOCAL_COMMERCE_DIR || path.join(process.env.LOCALAPPDATA || "", "PrivilegeCRM-Operations", "commerce-20261203-v1"),
+  storageDir: process.env.CRM_LOCAL_COMMERCE_DIR || path.join(process.env.LOCALAPPDATA || "", "PrivilegeCRM-Operations", operationalCandidate ? "commerce-20261207-v1" : "commerce-20261203-v1"),
   data, profiles: DEMO_PROFILES,
 }) : null;
 const encode = v => Buffer.from(JSON.stringify(v)).toString("base64url");
@@ -51,6 +53,7 @@ const api = createServer(async (req, res) => {
       try { return send(await commerce.rpc(profile, rpc, body)); }
       catch (error) { return send({ code: error.code || "LOCAL_DB_ERROR", message: error.message }, error.code === "42501" ? 403 : error.code === "PT409" || error.code === "23505" ? 409 : 400); }
     }
+    if (typeof commerce !== "undefined" && commerce) return send({ code: "PGRST202", message: "RPC unavailable in the persistent local database" }, 404);
     if (rpc === "current_user_role") return send(profile.role);
     if (rpc === "crm_eligible_brokers") return send(data.brokers.filter(b => b.active && ["broker", "corretor"].includes(b.role)));
     if (rpc === "crm_save_property_media") {
@@ -67,13 +70,21 @@ const api = createServer(async (req, res) => {
   const table = url.pathname.split("/").at(-1);
   if (typeof commerce !== "undefined" && commerce?.hasTable(table)) {
     try {
-      const rows = await commerce.rest(profile, table, req.method, url, body);
-      res.setHeader("Content-Range", rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0");
+      if (req.headers.range && !url.searchParams.has("limit") && !url.searchParams.has("offset")) {
+        const range = /^(\d+)-(\d+)$/.exec(String(req.headers.range));
+        if (!range || Number(range[2]) < Number(range[1])) return send({ code: "22023", message: "Invalid range" }, 400);
+        url.searchParams.set("offset", range[1]);
+        url.searchParams.set("limit", String(Number(range[2]) - Number(range[1]) + 1));
+      }
+      const rows = await commerce.rest(profile, table, req.method, url, body, { mergeDuplicates: String(req.headers.prefer || "").split(",").some(value => value.trim() === "resolution=merge-duplicates") });
+      const offset = rows.offset || 0, total = rows.totalCount ?? rows.length;
+      res.setHeader("Content-Range", rows.length ? `${offset}-${offset + rows.length - 1}/${total}` : `*/${total}`);
       const single = String(req.headers.accept || "").includes("vnd.pgrst.object");
       if (single && rows.length !== 1) return send({ code: "PGRST116", details: `Results contain ${rows.length} rows`, message: "JSON object requested, multiple (or no) rows returned" }, 406);
       return send(single ? rows[0] || null : rows, req.method === "POST" ? 201 : 200);
     } catch (error) { return send({ code: error.code || "LOCAL_DB_ERROR", message: error.message }, error.code === "42501" ? 403 : error.code === "PT409" || error.code === "23505" ? 409 : 400); }
   }
+  if (typeof commerce !== "undefined" && commerce) return send({ code: "PGRST205", message: "Table unavailable in the persistent local database" }, 404);
   let rows = scoped(table, profile);
   for (const [field, condition] of url.searchParams) { if (condition.startsWith("eq.")) rows = rows.filter(r => String(r[field]) === condition.slice(3));if (condition === "is.null") rows = rows.filter(r => r[field] == null); }
   if (["POST", "PATCH"].includes(req.method)) {
