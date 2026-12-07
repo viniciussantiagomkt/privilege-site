@@ -44,6 +44,7 @@ function harness({ ctx = context(), rows = [row], more = false, ready = true, de
     useEffect: effect => effects.push(effect) },
     './Workspace': { useWorkspace: () => ctx }, './UI': ui,
     './ClosingMilestones': { ClosingMilestones: () => null },
+    './HousingSimulator': { HousingSimulator: () => null },
     '@/lib/supabase': { supabase: {} }, '@/lib/crm/closing-cases': { ...api, listClosingCases: list },
   });
   function boundary() { return ClosingCases(); }

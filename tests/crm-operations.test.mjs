@@ -9,6 +9,18 @@ const filters = compile("lib/property-filters.ts"), ops = compile("lib/crm/opera
 const now = new Date("2026-11-25T15:00:00Z"), data = demoData(now), a = DEMO_PROFILES[0].id;
 const release = compile("lib/crm/release-scope.ts");
 
+test("new operational preview requires its own scope, preserves API/media exclusions and production denial", () => {
+  const env = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "codex/crm-operational-candidate-20261207" };
+  assert.equal(release.operationalRouteBlocked("/admin/fechamento", env), true);
+  const enabled = { ...env, CRM_OPERATIONAL_SCOPE: "operational-review-v2" };
+  for (const route of ["/admin/fechamento", "/admin/negocios", "/admin/parcerias", "/admin/campanhas", "/admin/comissoes"])
+    assert.equal(release.operationalRouteBlocked(route, enabled), false);
+  for (const route of ["/api/integrations/meta/leads", "/api/admin/brokers", "/apresentacoes/private", "/admin/analytics"])
+    assert.equal(release.operationalRouteBlocked(route, enabled), true);
+  assert.equal(release.operationalRouteBlocked("/admin/negocios", { ...enabled, VERCEL_ENV: "production" }), true);
+  assert.equal(release.operationalRouteBlocked("/admin/negocios", { ...enabled, CRM_OPERATIONAL_SCOPE: "daily-operations" }), true);
+});
+
 test("restricted preview denies unverified routes on the server and fails closed without scope", () => {
   const env = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "codex/crm-operational-priority-20261125" };
   assert.equal(release.operationalRouteBlocked("/admin", env), true);

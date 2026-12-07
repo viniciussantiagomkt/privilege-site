@@ -157,10 +157,10 @@ function ClientSimulator({ clientId }: { clientId: number }) {
       <label>Validade (horas)<input type="number" min={1} max={168} value={hours} onChange={e => setHours(Number(e.target.value))} /></label>
       <Button disabled={!optIn} onClick={() => void action(async () => {
         const share = await housingShare(supabase, clientId, selected!, optIn, hours);
-        if (alive.current) setCapability(`${share.token}\nExpira: ${share.expires_at}`);
+        if (alive.current) setCapability(`${window.location.origin}/simulacao#${share.token}\nExpira: ${share.expires_at}`);
       })}><Share2 size={16} /> Gerar capacidade</Button>
       <Button secondary onClick={() => void action(async () => { await housingRevoke(supabase, clientId, selected!); if (alive.current) setCapability("Capacidades desta versao revogadas."); })}><ShieldOff size={16} /> Revogar versao</Button>
     </fieldset>
-    {capability && <output className="block break-all whitespace-pre-wrap">{capability}</output>}
+    {capability && <output className="block break-all whitespace-pre-wrap">{capability}{/^https?:\/\/[^\s]+\/simulacao#[a-f0-9]{64}\n/.test(capability) && <a className="block underline" href={capability.split("\n")[0]} target="_blank" rel="noopener noreferrer">Abrir apresentacao</a>}</output>}
   </section>;
 }

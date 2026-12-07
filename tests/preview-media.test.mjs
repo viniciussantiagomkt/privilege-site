@@ -6,6 +6,18 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolvePreviewMediaPolicy, isolatedPreviewBranch } from "../lib/preview-media-build.mjs";
 
+test("next operational candidate remains media-isolated and refuses an unreviewed deployment", () => {
+  const branch = "codex/crm-operational-candidate-20261207";
+  assert.equal(resolvePreviewMediaPolicy({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: branch }), "isolated");
+  assert.throws(() => resolvePreviewMediaPolicy({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: branch }));
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", "await import('./next.config.ts')"], {
+    env: { ...process.env, VERCEL: "1", VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: branch,
+      NEXT_PUBLIC_SUPABASE_URL: "https://wrong-project.invalid", NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-invalid", CRM_OPERATIONAL_SCOPE: "operational-review-v2", CRM_OPERATIONAL_BACKEND_GATE: "reviewed" }, encoding: "utf8",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /requires reviewed backend gates/);
+});
+
 test("loopback demo uses the isolated map/media policy, never production", () => {
   assert.equal(resolvePreviewMediaPolicy({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "local/crm-demo" }), "isolated");
   assert.throws(() => resolvePreviewMediaPolicy({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "local/crm-demo" }));

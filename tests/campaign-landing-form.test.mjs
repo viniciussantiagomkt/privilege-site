@@ -25,7 +25,7 @@ test('Actual form SSR: explicit unchecked consent, labelled bounded contact inpu
 test('Actual page uses promised params and renders only sanitized metadata or unavailable state',async()=>{
  let mode='ready';
  const {default:Page,metadata}=load('../app/captacao/[token]/page.tsx',{
-  'next/image':{default:({fill,priority,...props})=>createElement('img',props)},
+  'next/image':{default:props=>createElement('img',Object.fromEntries(Object.entries(props).filter(([name])=>name!=='fill'&&name!=='priority')))},
   '@/components/CampaignCaptureForm':{default:Form},
   '@/lib/server/campaign-landing':{loadCampaignLanding:async()=>mode==='ready'?{status:'ready',metadata:{subject:'property',title:'Public house <script>'},siteKey:'fixture',contextPrefix:'b'.repeat(32)}:{status:'disabled'}},
  });

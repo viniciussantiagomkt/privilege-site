@@ -21,7 +21,7 @@ export interface LeadAttribution {
   campaign_id: number;
   campaign_name: string;
   platform: string;
-  provenance: "manual";
+  provenance: "manual" | "meta_lead_ads" | "landing_form";
   details: Record<string,string>;
   routing_result: "institutional_queue" | "assigned" | "personal" | "fallback_queue";
   created_at: string;

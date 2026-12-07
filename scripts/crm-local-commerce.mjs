@@ -10,7 +10,7 @@ const qid = name => {
 };
 const tables = new Set(["brokers", "clients", "properties", "leads", "tasks", "visits", "proposals", "negotiations", "sales", "notifications", "crm_contact_links", "crm_campaigns", "crm_lead_attributions", "crm_event_log"]);
 for (const table of ["developers", "developments", "development_units", "marketing_assets", "asset_versions", "asset_relations", "marketing_collections", "marketing_collection_items", "marketing_favorites", "marketing_shares", "marketing_share_events", "asset_imports", "crm_automation_preferences", "lead_transfer_requests", "lead_activities", "lead_assignments"]) tables.add(table);
-const proposals = ["crm_partnerships_v1.sql", "crm_closing_cases_v1.sql", "crm_sale_commissions_v1.sql", "crm_proposal_workflow_v1.sql", "crm_sale_commissions_partnership_bridge_v1.sql", "crm_commercial_module_links_v1.sql", "crm_closing_milestones_v1.sql", "crm_commercial_chain_v1.sql", "crm_visit_outcomes_v1.sql"];
+const proposals = ["crm_partnerships_v1.sql", "crm_closing_cases_v1.sql", "crm_sale_commissions_v1.sql", "crm_proposal_workflow_v1.sql", "crm_sale_commissions_partnership_bridge_v1.sql", "crm_commercial_module_links_v1.sql", "crm_closing_milestones_v1.sql", "crm_commercial_chain_v1.sql", "crm_visit_outcomes_v1.sql", "crm_housing_simulations_v1.sql", "crm_campaign_financials_v1.sql", "crm_meta_lead_ingress_v1.sql", "crm_whatsapp_delivery_v1.sql", "crm_landing_capture_v1.sql"];
 const readSql = async name => (await readFile(name, "utf8")).replace(/\r\n/g, "\n");
 
 export async function createLocalCommerce({ storageDir, data, profiles, memory = false, proposedFiles = proposals }) {
@@ -66,13 +66,15 @@ export async function createLocalCommerce({ storageDir, data, profiles, memory =
       coalesce((select jsonb_agg(jsonb_build_object('name',p.proargnames[a.ord],'type',format_type(a.oid,null)) order by a.ord)
        from unnest(p.proargtypes::oid[]) with ordinality a(oid,ord)), '[]'::jsonb) args
       from pg_proc p join pg_namespace n on n.oid=p.pronamespace join pg_type t on t.oid=p.prorettype
-      where n.nspname='public' and (p.proname ~ '^crm_(partnership|closing|sale_commission|proposal|negotiation|deal_|commercial_chain_)' or p.proname ~ '^crm_visit_outcome_(list|detail|record)$'
+      where n.nspname='public' and (p.proname ~ '^crm_(partnership|closing|sale_commission|proposal|negotiation|deal_|commercial_chain_|housing_)' or p.proname ~ '^crm_visit_outcome_(list|detail|record)$'
       or p.proname in ('current_user_role','crm_unread_notification_count','crm_read_notification','crm_eligible_brokers',
        'crm_save_quick_client','crm_client_timeline','crm_record_client_contact','crm_management_metrics',
        'crm_save_campaign','crm_capture_campaign_lead','crm_record_contact','crm_save_proposal','crm_save_negotiation',
        'crm_sale_review_queue','crm_review_sale','crm_confirm_presentation_share',
        'crm_assign_lead','crm_request_lead_transfer','crm_accept_lead_transfer','crm_transfer_candidates',
-       'crm_archive_lead','crm_archive_client','crm_restore_lead','crm_restore_client'))`)).rows;
+       'crm_archive_lead','crm_archive_client','crm_restore_lead','crm_restore_client',
+       'crm_campaign_financial_report','crm_whatsapp_read','crm_whatsapp_command',
+       'crm_bind_meta_leads','crm_create_landing_binding','crm_revoke_landing_binding','crm_list_landing_bindings'))`)).rows;
     const rpcs = new Map();
     for (const row of rpcRows) {
       if (rpcs.has(row.name)) throw Error("Overloaded local RPC requires an explicit adapter");
@@ -97,6 +99,20 @@ export async function createLocalCommerce({ storageDir, data, profiles, memory =
       fingerprint,
       supports: rpc => rpcs.has(rpc),
       hasTable: table => tables.has(table),
+      async publicRpc(name, input) {
+        if (name !== "crm_housing_public" || !rpcs.has(name)) throw Object.assign(Error("Public RPC unavailable"), { code: "PGRST202" });
+        if (!input || Object.keys(input).length !== 1 || typeof input.p_token !== "string" || !/^[a-f0-9]{64}$/.test(input.p_token)) throw Object.assign(Error("Presentation unavailable"), { code: "42501" });
+        const work = pending.then(async () => {
+          await db.exec("begin; set local role anon");
+          try {
+            await db.query("select set_config('request.jwt.claim.sub','',true),set_config('request.jwt.claims','{}',true)");
+            const value = (await db.query("select public.crm_housing_public($1) value", [input.p_token])).rows[0].value;
+            await db.exec("commit"); return value;
+          } catch (error) { await db.exec("rollback"); throw error; }
+        });
+        pending = work.catch(() => {});
+        return work;
+      },
       async rpc(profile, name, input) {
         const definition = rpcs.get(name);
         if (!definition) throw Object.assign(Error("RPC unavailable"), { code: "PGRST202" });

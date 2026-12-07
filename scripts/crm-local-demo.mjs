@@ -46,6 +46,10 @@ const api = createServer(async (req, res) => {
   }
   if (url.pathname === "/auth/v1/logout") { if (stored?.refreshToken) refresh.delete(stored.refreshToken); tokens.delete(bearer);res.writeHead(204);return res.end(); }
   if (url.pathname === "/auth/v1/user") return profile ? send({ id: profile.id, email: `${profile.alias}@example.invalid`, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} }) : send({ message: "Session absent" }, 401);
+  if (typeof commerce !== "undefined" && commerce && req.method === "POST" && url.pathname === "/rest/v1/rpc/crm_housing_public") {
+    try { return send(await commerce.publicRpc("crm_housing_public", body)); }
+    catch (error) { return send({ code: error.code || "LOCAL_DB_ERROR", message: "Presentation unavailable" }, error.code === "42501" ? 403 : 400); }
+  }
   if (!profile) return send({ code: "42501", message: "Local fixture session required" }, 401);
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     const rpc = url.pathname.split("/").at(-1);
