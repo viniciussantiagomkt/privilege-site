@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002';
+const due='2026-12-20T12:00:00Z';
+async function setup() {
+ const db=new PGlite();
+ await db.exec(`create role anon; create role authenticated; create schema auth; create schema crm_private;
+ create table auth.users(id uuid primary key); insert into auth.users values('${A}'),('${B}');
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ create function public.can_manage_commercial() returns boolean language sql stable as $$select auth.uid() is not null$$;
+ create table clients(id bigint primary key,broker_id uuid,deleted_at timestamptz);
+ create table properties(id bigint primary key,broker_id uuid,owner_id uuid,deleted_at timestamptz);
+ create table proposals(id bigint primary key,broker_id uuid,client_id bigint references clients,property_id bigint references properties);
+ insert into clients values(1,'${A}',null),(2,'${B}',null);
+ insert into properties values(1,'${A}','${A}',null),(2,'${B}','${B}',null);
+ insert into proposals values(1,'${A}',1,1),(2,'${B}',2,2);
+ create table notifications(user_id uuid,title text,description text,type text,entity_type text,entity_id bigint,target_path text,event_key text);
+ create unique index on notifications(user_id,event_key) where event_key is not null;
+ grant usage on schema auth,crm_private to authenticated,anon;`);
+ for(const file of ['crm_closing_cases_v1.sql','crm_closing_milestones_v1.sql']) await db.exec(fs.readFileSync(`supabase/proposed/${file}`,'utf8'));
+ const as=async(id,role='authenticated')=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id??'']);await db.exec(`set role ${role}`);};
+ await as(A);
+ const base=async payload=>(await db.query('select crm_closing_command($1,$2::jsonb) r',[randomUUID(),JSON.stringify(payload)])).rows[0].r;
+ const c=await base({action:'create',proposal_id:1,kind:'financiamento',due_at:due});
+ const command=async(payload,key=randomUUID())=>(await db.query('select crm_closing_milestones_command($1,$2::jsonb) r',[key,JSON.stringify(payload)])).rows[0].r;
+ const read=async()=>(await db.query('select crm_closing_milestones_read($1) r',[c.case_id])).rows[0].r;
+ const init={action:'initialize',case_id:c.case_id,revision:0};
+ const update=(stage,revision,extra={})=>({action:'update',case_id:c.case_id,revision,stage,status:'concluido',due_at:due,external_role:'nenhum',reference:'PROTO-123',decision:'nao_informada',...extra});
+ return {db,as,base,c,command,read,init,update};
+}
+test('PGlite persistent ordered milestones, manual external decision, history, replay, CAS',async()=>{
+ const {db,command,read,init,update}=await setup();
+ try {
+ const id=randomUUID(); await command(init,id); assert.equal((await command(init,id)).revision,1);
+ assert.equal((await read()).milestones.length,6);
+ await assert.rejects(()=>command({...init,revision:1},id),e=>e.code==='PT409');
+ await assert.rejects(()=>command(update('registro_contrato',1)),e=>e.code==='22023');
+ const results=await Promise.allSettled([command(update('simulacao',1)),command(update('simulacao',1))]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal(results.find(r=>r.status==='rejected').reason.code,'PT409');
+ await assert.rejects(()=>command(update('analise_credito',2)),e=>e.code==='22023');
+ await command(update('analise_credito',2,{decision:'aprovada_externamente',external_role:'banco'}));
+ let rev=3;
+ for(const s of ['itbi','cartorio','registro_contrato','entrega']) await command(update(s,rev++));
+ const d=await read(); assert.equal(d.revision,7); assert.equal(d.history.length,7);
+ assert.ok(d.milestones.every(m=>m.status==='concluido'&&m.responsible_id===A));
+ assert.equal(d.history[0].snapshot.milestones[0].status,'pendente');
+ await assert.rejects(()=>command(update('simulacao',7,{status:'bloqueado'})),e=>e.code==='22023');
+ assert.equal((await read()).case.phase,'coleta');
+ } finally {await db.close();}
+});
+test('PGlite foreign valid payloads 42501, RLS, anon, current links, immutable history',async()=>{
+ const {db,as,command,read,init,update}=await setup();
+ try {
+ await command(init);
+ await as(B);
+ await assert.rejects(read,e=>e.code==='42501');
+ await assert.rejects(()=>command(update('simulacao',1)),e=>e.code==='42501');
+ assert.equal((await db.query('select * from crm_closing_milestones')).rows.length,0);
+ await as(null,'anon'); await assert.rejects(read,e=>e.code==='42501');
+ await assert.rejects(()=>command(init),e=>e.code==='42501');
+ await as(A);
+ await assert.rejects(()=>db.exec("update crm_closing_milestones set status='concluido'"),e=>e.code==='42501');
+ await db.exec('reset role');
+ await assert.rejects(()=>db.exec("update crm_closing_milestone_history set revision=90"),e=>e.code==='42501');
+ await db.exec('update proposals set client_id=2 where id=1'); await as(A);
+ await assert.rejects(read,e=>e.code==='42501');
+ await assert.rejects(()=>command(update('simulacao',1)),e=>e.code==='42501');
+ } finally {await db.close();}
+});
+test('PGlite rollback, unchanged 40001, blocked cases, document stages and deadlines',async()=>{
+ const {db,as,base,c,command,read,init,update}=await setup();
+ try {
+ await command(init);
+ await assert.rejects(()=>command(update('simulacao',1,{due_at:'infinity'})),e=>e.code==='23514');
+ await assert.rejects(()=>command({...update('simulacao',1),responsible_id:B}),e=>e.code==='22023');
+ assert.equal((await read()).revision,1);
+ await base({action:'phase',case_id:c.case_id,revision:1,phase:'pendencia'});
+ await assert.rejects(()=>command(update('simulacao',1)),e=>e.code==='22023');
+ await assert.rejects(()=>command(update('analise_credito',1,{status:'bloqueado',decision:'aprovada_externamente'})),e=>e.code==='22023');
+ await db.exec('reset role');
+ await db.exec(`create function crm_private.inject_failure() returns trigger language plpgsql as $$begin raise serialization_failure; end$$;
+ create trigger inject_failure before insert on crm_closing_milestone_history for each row execute function crm_private.inject_failure();`);
+ await as(A);
+ await assert.rejects(()=>command(update('simulacao',1,{status:'em_andamento'})),e=>e.code==='40001');
+ assert.equal((await read()).milestones[0].status,'pendente');
+ assert.equal((await read()).history.length,1);
+ await db.exec('reset role'); await db.exec('drop trigger inject_failure on crm_closing_milestone_history'); await as(A);
+ const d=await base({action:'create',proposal_id:1,kind:'documentacao',due_at:due});
+ await command({...init,case_id:d.case_id});
+ const rows=(await db.query('select stage from crm_closing_milestones where case_id=$1 order by position',[d.case_id])).rows;
+ assert.deepEqual(rows.map(x=>x.stage),['itbi','cartorio','registro_contrato','entrega']);
+ } finally {await db.close();}
+});
