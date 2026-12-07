@@ -23,7 +23,7 @@ async function setup() {
  for(const file of ['crm_closing_cases_v1.sql','crm_closing_milestones_v1.sql']) await db.exec(fs.readFileSync(`supabase/proposed/${file}`,'utf8'));
  const as=async(id,role='authenticated')=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id??'']);await db.exec(`set role ${role}`);};
  await as(A);
- const base=async payload=>(await db.query('select crm_closing_command($1,$2::jsonb) r',[randomUUID(),JSON.stringify(payload)])).rows[0].r;
+ const base=async(payload,key=randomUUID())=>(await db.query('select crm_closing_command($1,$2::jsonb) r',[key,JSON.stringify(payload)])).rows[0].r;
  const c=await base({action:'create',proposal_id:1,kind:'financiamento',due_at:due});
  const command=async(payload,key=randomUUID())=>(await db.query('select crm_closing_milestones_command($1,$2::jsonb) r',[key,JSON.stringify(payload)])).rows[0].r;
  const read=async()=>(await db.query('select crm_closing_milestones_read($1) r',[c.case_id])).rows[0].r;
@@ -50,6 +50,76 @@ test('PGlite persistent ordered milestones, manual external decision, history, r
  assert.equal(d.history[0].snapshot.milestones[0].status,'pendente');
  await assert.rejects(()=>command(update('simulacao',7,{status:'bloqueado'})),e=>e.code==='22023');
  assert.equal((await read()).case.phase,'coleta');
+ } finally {await db.close();}
+});
+
+test('PGlite generic completion guard: RPC rollback/retry, direct PATCH-equivalent and legacy cases',async()=>{
+ const {db,as,base,c,command,read,init,update}=await setup();
+ try {
+ await command(init);
+ await base({action:'add_item',case_id:c.case_id,revision:1,label:'imovel',due_at:due});
+ const item=(await db.query('select * from crm_closing_items where case_id=$1',[c.case_id])).rows[0];
+ await base({action:'mark_item',case_id:c.case_id,revision:2,item_id:item.id,item_revision:1,status:'conferido',due_at:due});
+ await base({action:'phase',case_id:c.case_id,revision:3,phase:'analise'});
+ await base({action:'phase',case_id:c.case_id,revision:4,phase:'aprovado'});
+ const payload={action:'phase',case_id:c.case_id,revision:5,phase:'concluido'}, key=randomUUID();
+ const snapshot=async()=>{
+  await db.exec('reset role');
+  const result=(await db.query(`select
+   (select to_jsonb(c) from crm_closing_cases c where id=$1) as c,
+   (select count(*)::int from crm_closing_history where case_id=$1) as history,
+   (select count(*)::int from crm_closing_requests) as requests,
+   (select count(*)::int from notifications) as notifications`,[c.case_id])).rows[0];
+  await as(A); return result;
+ };
+ const before=await snapshot();
+ await assert.rejects(()=>base(payload,key),e=>e.code==='22023');
+ assert.deepEqual(await snapshot(),before);
+ // A privileged SQL UPDATE models the write performed by a valid PATCH after ACL/RLS.
+ // It must hit the trigger even though authenticated direct UPDATE stays forbidden.
+ await db.exec('reset role');
+ await assert.rejects(()=>db.query("update crm_closing_cases set phase='concluido' where id=$1 returning id",[c.case_id]),e=>e.code==='22023');
+ await as(A); assert.deepEqual(await snapshot(),before);
+ let rev=1;
+ for(const stage of ['simulacao','analise_credito','itbi','cartorio','registro_contrato','entrega']) {
+  await command(update(stage,rev++,stage==='analise_credito'?{decision:'aprovada_externamente'}:{}));
+ }
+ const result=await base(payload,key); assert.equal(result.revision,6);
+ const completed=await snapshot();
+ assert.deepEqual(await base(payload,key),result); assert.deepEqual(await snapshot(),completed);
+ assert.equal((await read()).case.phase,'concluido');
+ const legacy=await base({action:'create',proposal_id:1,kind:'documentacao',due_at:due});
+ await base({action:'add_item',case_id:legacy.case_id,revision:1,label:'imovel',due_at:due});
+ const legacyItem=(await db.query('select * from crm_closing_items where case_id=$1',[legacy.case_id])).rows[0];
+ await base({action:'mark_item',case_id:legacy.case_id,revision:2,item_id:legacyItem.id,item_revision:1,status:'conferido',due_at:due});
+ await base({action:'phase',case_id:legacy.case_id,revision:3,phase:'analise'});
+ await base({action:'phase',case_id:legacy.case_id,revision:4,phase:'aprovado'});
+ assert.equal((await base({action:'phase',case_id:legacy.case_id,revision:5,phase:'concluido'})).revision,6);
+ await db.exec('reset role');
+ assert.equal((await db.query("update crm_closing_cases set phase='concluido' where id=$1 returning phase",[legacy.case_id])).rows[0].phase,'concluido');
+ assert.equal((await db.query("select has_table_privilege('authenticated','crm_closing_cases','UPDATE') allowed")).rows[0].allowed,false);
+ assert.equal((await db.query("select has_function_privilege('authenticated','crm_private.closing_milestones_completion_guard()','EXECUTE') allowed")).rows[0].allowed,false);
+ } finally {await db.close();}
+});
+
+test('PGlite explicit null required fields reject and roll back, including credit decision/reference',async()=>{
+ const {db,command,read,init,update}=await setup();
+ try {
+ for(const field of ['action','case_id','revision']) await assert.rejects(()=>command({...init,[field]:null}),e=>e.code==='22023');
+ assert.equal((await read()).revision,0);
+ await command(init);
+ const payload=update('simulacao',1);
+ for(const field of ['action','case_id','revision','stage','status','due_at','external_role','reference','decision']) {
+  await assert.rejects(()=>command({...payload,[field]:null}),e=>e.code==='22023');
+  assert.equal((await read()).revision,1);
+ }
+ await command(payload);
+ const credit=update('analise_credito',2,{decision:'aprovada_externamente'});
+ for(const field of ['decision','reference']) await assert.rejects(()=>command({...credit,[field]:null}),e=>e.code==='22023');
+ assert.equal((await read()).milestones[1].status,'pendente');
+ const key=randomUUID(); await assert.rejects(()=>command({...credit,reference:null},key),e=>e.code==='22023');
+ const result=await command(credit,key); assert.deepEqual(await command(credit,key),result);
+ assert.equal((await read()).history.length,3);
  } finally {await db.close();}
 });
 test('PGlite foreign valid payloads 42501, RLS, anon, current links, immutable history',async()=>{

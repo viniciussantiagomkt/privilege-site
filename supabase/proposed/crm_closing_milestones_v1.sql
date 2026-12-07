@@ -35,6 +35,20 @@ grant select on public.crm_closing_milestones,public.crm_closing_milestone_histo
 create trigger milestone_history_immutable before update or delete on public.crm_closing_milestone_history for each row execute function crm_private.closing_immutable();
 create trigger milestone_requests_immutable before update or delete on public.crm_closing_milestone_requests for each row execute function crm_private.closing_immutable();
 
+create function crm_private.closing_milestones_completion_guard() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ if new.phase='concluido' and exists(
+  select 1 from public.crm_closing_milestones m where m.case_id=new.id and m.status<>'concluido'
+ ) then
+  raise exception using errcode='22023',message='Conclua todos os marcos antes de encerrar o caso';
+ end if;
+ return new;
+end $$;
+revoke all on function crm_private.closing_milestones_completion_guard() from public,anon,authenticated;
+create trigger closing_milestones_completion_guard before update of phase on public.crm_closing_cases
+ for each row execute function crm_private.closing_milestones_completion_guard();
+
 create function public.crm_closing_milestones_read(p_case uuid) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare c public.crm_closing_cases;
@@ -53,6 +67,8 @@ declare c public.crm_closing_cases; m public.crm_closing_milestones; r public.cr
 begin
  if u is null or not public.can_manage_commercial() then raise exception using errcode='42501',message='Sessao indisponivel'; end if;
  if p_request is null or p_payload is null or jsonb_typeof(p_payload)<>'object' then raise exception using errcode='22023',message='Comando invalido'; end if;
+ if exists(select 1 from unnest(array['action','case_id','revision']) k where p_payload->>k is null) then
+  raise exception using errcode='22023',message='Campos obrigatorios ausentes ou nulos'; end if;
  perform pg_advisory_xact_lock(hashtextextended(u::text||p_request::text,0));
  select * into r from public.crm_closing_milestone_requests where actor_id=u and request_id=p_request;
  -- Authorize before replay or validation, including valid foreign payloads.
@@ -81,7 +97,8 @@ begin
  else
   select * into m from public.crm_closing_milestones where case_id=c.id and stage=p_payload->>'stage';
   if not found then raise exception using errcode='22023',message='Marco indisponivel'; end if;
-  if not (p_payload ?& array['status','due_at','external_role','reference','decision']) then raise exception using errcode='22023',message='Campos obrigatorios ausentes'; end if;
+  if exists(select 1 from unnest(array['status','due_at','external_role','reference','decision']) k where p_payload->>k is null) then
+   raise exception using errcode='22023',message='Campos obrigatorios ausentes ou nulos'; end if;
   if p_payload->>'decision'='aprovada_externamente' and (c.phase='pendencia' or p_payload->>'status'<>'concluido') then
    raise exception using errcode='22023',message='Caso bloqueado ou analise nao concluida'; end if;
   if p_payload->>'status'='concluido' then
