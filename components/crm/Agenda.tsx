@@ -4,6 +4,7 @@ import { agendaActive, agendaConflicts, agendaEditError, agendaTime, type Agenda
 import { useEntityIntent } from "./useEntityIntent";
 import { TaskCompleteButton } from "./TaskCompleteButton";
 import { AgendaEditor } from "./AgendaEditor";
+import { VisitOutcomes } from "./VisitOutcomes";
 import { recordId } from "@/lib/crm/broker-workspace";
 import { agendaStatusMatches, inAgendaPeriod, type AgendaPeriod } from "@/lib/crm/operations";
 import {
@@ -235,10 +236,11 @@ export function Agenda() {
             <List size={15} />
             Visitas
           </button>
+          <button aria-pressed={tab === "outcomes"} className={tab === "outcomes" ? "active" : ""} onClick={() => setTab("outcomes")}><CalendarClock size={15} /> Resultados</button>
         </div>
       </div>
       <SectionState tables={["tasks", "visits"]}>
-        {tab === "calendar" ? (
+        {tab === "outcomes" ? <VisitOutcomes /> : tab === "calendar" ? (
           <section className="crm-panel">
             <div className="crm-panel-head">
               <h2 style={{ textTransform: "capitalize" }}>

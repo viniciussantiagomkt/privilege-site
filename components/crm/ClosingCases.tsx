@@ -4,6 +4,7 @@ import { Plus, RefreshCw, Check, ArrowRight, Save, Bell } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useWorkspace } from "./Workspace";
 import { Button, Panel } from "./UI";
+import { ClosingMilestones } from "./ClosingMilestones";
 import { CLOSING_LABELS, CLOSING_NEXT, CLOSING_PHASES, closingCommand, closingDetail, closingFollowups, listClosingCases,
   type ClosingCase, type ClosingCommand, type ClosingDetail, type ClosingItem } from "@/lib/crm/closing-cases";
 
@@ -77,7 +78,7 @@ function ClosingCasesSession({ userId }: { userId: string }) {
   }
   const visibleRows = rows.filter(row => (!phase || row.phase === phase) && (!kind || row.kind === kind));
   const c = detail?.case;
-  return <Panel title="Financiamento e documentacao">
+  return <><Panel title="Financiamento e documentacao">
     <p role="note">Controle manual de pendencias. Nao representa aprovacao de credito nem armazenamento de documentos.</p>
     {error && <p role="alert">{error}</p>}
     <Button secondary disabled={busy} onClick={() => void refresh()}><RefreshCw size={16} /> Atualizar</Button>
@@ -134,7 +135,7 @@ function ClosingCasesSession({ userId }: { userId: string }) {
       <h4>Historico</h4>
       <ol>{detail.history.map(h => <li key={h.revision}><details><summary>{new Date(h.happened_at).toLocaleString("pt-BR")} · {h.action} · Revisao {h.revision} · Ator {h.actor_id}</summary><p>{CLOSING_PHASES[h.snapshot.case.phase]} · Prazo {new Date(h.snapshot.case.due_at).toLocaleString("pt-BR")}</p><ul>{h.snapshot.items.map(i => <li key={i.id}>{CLOSING_LABELS[i.label]} · {i.status} · {new Date(i.due_at).toLocaleString("pt-BR")}</li>)}</ul></details></li>)}</ol>
     </section>}
-  </Panel>;
+  </Panel>{c && <ClosingMilestones key={`${c.id}:${c.revision}`} caseId={c.id} />}</>;
 }
 function localDate(value: string) {
   const d = new Date(value);

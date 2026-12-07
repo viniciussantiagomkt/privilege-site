@@ -20,6 +20,7 @@ export function VisitOutcomes() {
 }
 
 function VisitOutcomeSession({ unavailable }: { unavailable: boolean }) {
+  const { reload } = useWorkspace();
   const [rows, setRows] = useState<OutcomeVisit[]>([]);
   const [detail, setDetail] = useState<OutcomeDetail | null>(null);
   const [outcome, setOutcome] = useState<VisitOutcome>("completed");
@@ -90,6 +91,7 @@ function VisitOutcomeSession({ unavailable }: { unavailable: boolean }) {
       pending.current = null;
       if (alive.current) {
         await select(visit.id);
+        await reload();
         setNotice(result.changed ? "Resultado registrado." : "Nenhuma alteracao necessaria.");
       }
     } catch (e) { if (alive.current) setError(message(e)); }

@@ -5,6 +5,12 @@ import { demoData, DEMO_PROFILES } from "./fixtures/operational-demo-data.mjs";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import path from "node:path";
 
+test("persistent database rejects path traversal before any database or directory is created", async () => {
+  const root = path.join(process.env.LOCALAPPDATA || "C:/invalid", "PrivilegeCRM-Operations");
+  for (const storageDir of [root, root + path.sep + ".." + path.sep + "outside", "relative-directory"])
+    await assert.rejects(createLocalCommerce({ storageDir, data: {}, profiles: [] }), /private local operations directory/);
+});
+
 test("local commerce adapter uses real portfolio RLS and durable writes, never a remote provider", async () => {
   const store = await createLocalCommerce({ memory: true, proposedFiles: [], data: demoData(), profiles: DEMO_PROFILES });
   const [a, b] = DEMO_PROFILES;

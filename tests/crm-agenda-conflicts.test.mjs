@@ -83,6 +83,7 @@ test("editor submit capture blocks collisions/errors without entering persistenc
   const { Agenda } = compile("components/crm/Agenda.tsx", {
     react, "./Workspace": { useWorkspace: () => ctx }, "./useEntityIntent": { useEntityIntent() {} },
     "./AgendaEditor": { AgendaEditor: "ExistingEditor" }, "./TaskCompleteButton": { TaskCompleteButton: "Complete" },
+    "./VisitOutcomes": { VisitOutcomes: "VisitOutcomes" },
     "@/lib/crm/agenda-conflicts": api, "@/lib/crm/broker-workspace": {},
     "@/lib/crm/operations": { agendaStatusMatches: () => true, inAgendaPeriod: () => true },
     "@/lib/crm/model": { matches: () => true, dateTime: date => date }, "@/lib/supabase": {}, "./UI": ui,

@@ -43,6 +43,7 @@ function harness({ ctx = context(), rows = [row], more = false, ready = true, de
     }, useRef(initial) { const index = refCursor++; return refs[index] ??= { current: initial }; },
     useEffect: effect => effects.push(effect) },
     './Workspace': { useWorkspace: () => ctx }, './UI': ui,
+    './ClosingMilestones': { ClosingMilestones: () => null },
     '@/lib/supabase': { supabase: {} }, '@/lib/crm/closing-cases': { ...api, listClosingCases: list },
   });
   function boundary() { return ClosingCases(); }

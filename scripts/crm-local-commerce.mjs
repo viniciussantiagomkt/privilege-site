@@ -9,13 +9,18 @@ const qid = name => {
   return `"${name}"`;
 };
 const tables = new Set(["brokers", "clients", "properties", "leads", "tasks", "visits", "proposals", "negotiations", "sales", "notifications", "crm_contact_links", "crm_campaigns", "crm_lead_attributions", "crm_event_log"]);
-for (const table of ["developers", "developments", "development_units", "marketing_assets", "asset_versions", "asset_relations", "marketing_collections", "marketing_collection_items", "marketing_favorites", "marketing_shares", "marketing_share_events", "asset_imports", "crm_automation_preferences", "lead_transfer_requests"]) tables.add(table);
-const proposals = ["crm_partnerships_v1.sql", "crm_closing_cases_v1.sql", "crm_sale_commissions_v1.sql", "crm_proposal_workflow_v1.sql", "crm_sale_commissions_partnership_bridge_v1.sql", "crm_commercial_module_links_v1.sql"];
+for (const table of ["developers", "developments", "development_units", "marketing_assets", "asset_versions", "asset_relations", "marketing_collections", "marketing_collection_items", "marketing_favorites", "marketing_shares", "marketing_share_events", "asset_imports", "crm_automation_preferences", "lead_transfer_requests", "lead_activities", "lead_assignments"]) tables.add(table);
+const proposals = ["crm_partnerships_v1.sql", "crm_closing_cases_v1.sql", "crm_sale_commissions_v1.sql", "crm_proposal_workflow_v1.sql", "crm_sale_commissions_partnership_bridge_v1.sql", "crm_commercial_module_links_v1.sql", "crm_closing_milestones_v1.sql", "crm_commercial_chain_v1.sql", "crm_visit_outcomes_v1.sql"];
 const readSql = async name => (await readFile(name, "utf8")).replace(/\r\n/g, "\n");
 
 export async function createLocalCommerce({ storageDir, data, profiles, memory = false, proposedFiles = proposals }) {
-  if (!memory && (!path.isAbsolute(storageDir || "") || !storageDir.startsWith(path.join(process.env.LOCALAPPDATA || "", "PrivilegeCRM-Operations") + path.sep)))
-    throw Error("Persistent synthetic database must remain under the private local operations directory");
+  if (!memory) {
+    const root = path.resolve(process.env.LOCALAPPDATA || "", "PrivilegeCRM-Operations");
+    const relative = path.relative(root, path.resolve(storageDir || "."));
+    if (!process.env.LOCALAPPDATA || !path.isAbsolute(storageDir || "") || !relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
+      throw Error("Persistent synthetic database must remain under the private local operations directory");
+    storageDir = path.resolve(storageDir);
+  }
   if (!memory) await mkdir(storageDir, { recursive: true });
   const baseFiles = (await readdir("supabase/migrations")).filter(name => name >= "20261019").sort();
   const scripts = [{ name: "tests/fixtures/crm-schema-20261019.sql", text: await readSql("tests/fixtures/crm-schema-20261019.sql") }];
@@ -61,7 +66,7 @@ export async function createLocalCommerce({ storageDir, data, profiles, memory =
       coalesce((select jsonb_agg(jsonb_build_object('name',p.proargnames[a.ord],'type',format_type(a.oid,null)) order by a.ord)
        from unnest(p.proargtypes::oid[]) with ordinality a(oid,ord)), '[]'::jsonb) args
       from pg_proc p join pg_namespace n on n.oid=p.pronamespace join pg_type t on t.oid=p.prorettype
-      where n.nspname='public' and (p.proname ~ '^crm_(partnership|closing|sale_commission|proposal|negotiation|deal_)'
+      where n.nspname='public' and (p.proname ~ '^crm_(partnership|closing|sale_commission|proposal|negotiation|deal_|commercial_chain_)' or p.proname ~ '^crm_visit_outcome_(list|detail|record)$'
       or p.proname in ('current_user_role','crm_unread_notification_count','crm_read_notification','crm_eligible_brokers',
        'crm_save_quick_client','crm_client_timeline','crm_record_client_contact','crm_management_metrics',
        'crm_save_campaign','crm_capture_campaign_lead','crm_record_contact','crm_save_proposal','crm_save_negotiation',

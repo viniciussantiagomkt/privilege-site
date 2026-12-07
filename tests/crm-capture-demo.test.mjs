@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import ts from "typescript";
 import { demoData, DEMO_PROFILES } from "./fixtures/operational-demo-data.mjs";
 
-function harness() {
+function harness(commerce) {
   const source = fs.readFileSync("scripts/crm-local-demo.mjs", "utf8");
   const ast = ts.createSourceFile("demo.mjs", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   let handler, scope;
@@ -20,7 +20,7 @@ function harness() {
   assert.ok(handler && scope);
   const data = demoData();
   const tokens = new Map(DEMO_PROFILES.map(p => [p.alias, { profile: p, exp: Date.now() / 1000 + 300 }]));
-  const context = vm.createContext({ data, tokens, refresh: new Map(), DEMO_PROFILES, URL,
+  const context = vm.createContext({ data, tokens, refresh: new Map(), DEMO_PROFILES, URL, commerce,
     origin: "http://127.0.0.1:3221", apiOrigin: "http://127.0.0.1:3223", session() { throw Error("Not used by these unit tests"); } });
   vm.runInContext(scope, context);
   const serve = vm.runInContext(`(${handler})`, context);
@@ -33,6 +33,15 @@ function harness() {
     return { status, data: value };
   };
 }
+test("persistent local HTTP never falls back to memory for an unsupported surface", async () => {
+  const call = harness({ supports: () => false, hasTable: () => false });
+  const rpc = await call("a", "POST", "/rest/v1/rpc/crm_save_property_media", {});
+  assert.equal(rpc.status, 404);
+  assert.equal(rpc.data.code, "PGRST202");
+  const table = await call("a", "GET", "/rest/v1/unknown_table");
+  assert.equal(table.status, 404);
+  assert.equal(table.data.code, "PGRST205");
+});
 const draft = { title: "HML local", location: "Local sintetico", slug: "hml-local", images: [], videos: [],
   broker_id: DEMO_PROFILES[0].id, workflow_status: "rascunho", publish_on_site: false, presentation_enabled: false };
 

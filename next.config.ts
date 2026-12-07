@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 import { createHash } from "node:crypto";
 import { resolvePreviewMediaPolicy } from "./lib/preview-media-build.mjs";
 
+if (process.env.VERCEL && process.env.VERCEL_GIT_COMMIT_REF === "codex/crm-operational-candidate-20261207") {
+  throw new Error("Operational candidate is local-only until its proposed database changes and deployment scope are independently approved.");
+}
+
 // Fail before build-time data fetching if this review branch is accidentally deployed.
 const reviewBranch =
   process.env.VERCEL_GIT_COMMIT_REF === "codex/crm-operational-priority-20261125" ||

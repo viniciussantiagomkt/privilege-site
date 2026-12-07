@@ -27,7 +27,7 @@ test('UI initial state is fail-closed and exposes no upload or assignment fields
  const react=require('react'), {renderToStaticMarkup}=require('react-dom/server');
  const ui={Panel:({children})=>react.createElement('section',null,children),Button:props=>{const native={...props};delete native.secondary;return react.createElement('button',native);}};
  const ctx={userId:'a',role:'broker',data:{proposals:[],clients:[],properties:[]},errors:{},loading:false};
- const {ClosingCases}=compile('components/crm/ClosingCases.tsx',{'./Workspace':{useWorkspace:()=>ctx},'./UI':ui,'@/lib/supabase':{supabase:{}},'@/lib/crm/closing-cases':api});
+ const {ClosingCases}=compile('components/crm/ClosingCases.tsx',{'./ClosingMilestones':{ClosingMilestones:()=>null},'./Workspace':{useWorkspace:()=>ctx},'./UI':ui,'@/lib/supabase':{supabase:{}},'@/lib/crm/closing-cases':api});
  const html=renderToStaticMarkup(react.createElement(ClosingCases));
  assert.match(html,/<fieldset disabled/);
  assert.match(html,/Nao representa aprovacao de credito/);
