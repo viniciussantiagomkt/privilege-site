@@ -174,37 +174,66 @@ test('API mocked auth/database: scoped GET, configuration mismatch, explicit POS
  readError={code:'42501'};assert.equal((await handle(req(),e)).status,403);
  assert.equal((await handle(req(body,{'x-whatsapp-worker':'true',Authorization:'Bearer synthetic-user-session'}),e)).status,401);
 });
-function uiHarness({seed=null,failFirst=false}={}) {
- const snapshot={blocked:true,connected:false,pending_count:2,clients:[{id:1,name:'Synthetic'}],senders:[{alias:'own',scope:'individual',templates:{appointment:{pt_BR:1}}}],items:['pending','sent','failed','unknown'].map((state,i)=>({id:String(i),client_id:1,alias:'own',template:'appointment',state}))};
+function uiHarness({seed=null,failFirst=false,readFailure=false,throwRead=false}={}) {
+ const snapshot={pending_count:2,clients:[{id:1,name:'Synthetic'}],senders:[{alias:'own',scope:'individual',phone_id:'not-for-display',templates:{appointment:{pt_BR:1}}}],items:['pending','sent','failed','unknown'].map((state,i)=>({id:String(i),client_id:1,alias:'own',template:'appointment',state}))};
  const states=[seed,'',false,'1','own','appointment:pt_BR',['Synthetic'],'Synthetic evidence',true];
- const calls=[],effects=[],ref={current:null};let index=0,posts=0,rendered=false;
+ const calls=[],effects=[],networkCalls=[],ref={current:null};let index=0,posts=0,rendered=false;
  const loaded={exports:{}};
  const code=ts.transpileModule(fs.readFileSync(new URL('../components/crm/WhatsAppOutbox.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
- vm.runInNewContext(code,{module:loaded,exports:loaded.exports,crypto:globalThis.crypto,fetch:async(url,init)=>{
- calls.push({url,...init});if(init.method==='POST' && ++posts===1 && failFirst)return Response.json({error:'request_unconfirmed'},{status:503});
- return Response.json(init.method==='POST'?{state:'pending',id:randomUUID()}:snapshot);
+ vm.runInNewContext(code,{module:loaded,exports:loaded.exports,crypto:globalThis.crypto,fetch:async(...args)=>{
+ networkCalls.push(args);throw Error('No Graph, Next API, service or other direct HTTP calls permitted');
  },require:name=>{
  if(name==='react/jsx-runtime')return jsx;
  if(name==='react')return {useState:()=>{const i=index++;return [states[i],v=>{states[i]=typeof v==='function'?v(states[i]):v;}];},useRef:()=>ref,useCallback:fn=>fn,useEffect:fn=>{if(!rendered)effects.push(fn);}};
- if(name==='@/lib/supabase')return {supabase:{auth:{getSession:async()=>({data:{session:{access_token:'synthetic-user-token'}}})}}};
+ if(name==='@/lib/supabase')return {supabase:{rpc:async(name,args)=>{
+ calls.push({name,args});
+ if(name==='crm_whatsapp_read') {
+ if(throwRead)throw Error('RPC transport unavailable');
+ return readFailure?{data:null,error:{code:'42501',message:'private backend error'}}:{data:snapshot,error:null};
+ }
+ assert.equal(name,'crm_whatsapp_command');
+ if(++posts===1 && failFirst)return {data:null,error:{code:'unconfirmed'}};
+ return {data:args.p_payload.action==='consent'?{consent_saved:true}:{state:'pending',id:randomUUID()},error:null};
+ }}};
  if(name==='lucide-react')return {ListPlus:()=>null,RefreshCw:()=>null,ShieldCheck:()=>null};throw Error(name);
  }});
  const render=()=>{index=0;const root=loaded.exports.WhatsAppOutbox();rendered=true;return root;};
  const flush=()=>new Promise(resolve=>setImmediate(resolve));
  function find(node,predicate){if(!node||typeof node!=='object')return null;if(Array.isArray(node)){for(const c of node){const r=find(c,predicate);if(r)return r;}return null;}return predicate(node)?node:find(node.props?.children,predicate);}
- return {snapshot,calls,effects,render,flush,find};
+ return {snapshot,calls,networkCalls,effects,render,flush,find,setReadFailure:value=>{readFailure=value;}};
 }
-test('UI mount is GET-only; blocked actual count and truthful pending/sent/failed/unknown labels',async()=>{
+test('UI mount reads only narrow owner RPC without Graph/Next API/service; external state stays unverified',async()=>{
  const h=uiHarness();h.render();for(const effect of h.effects)effect();await h.flush();
- const root=h.render(),text=JSON.stringify(root);assert.deepEqual(h.calls.map(c=>c.method),['GET']);
- assert.match(text,/Envio bloqueado. Pendentes: 2/);for(const label of ['Pendente','Aceita pelo provedor (entrega nao confirmada)','Falhou','Resultado desconhecido: revisao manual']) assert.ok(text.includes(label));
- assert.ok(!text.includes('wa.me'));assert.ok(!text.includes('Enviar agora'));assert.ok(!text.includes('Entregue'));
+ const root=h.render(),text=JSON.stringify(root);assert.deepEqual(h.calls.map(c=>c.name),['crm_whatsapp_read']);assert.equal(h.networkCalls.length,0);
+ assert.match(text,/Envio externo nao verificado \/ bloqueado/);assert.match(text,/Pendentes: 2/);for(const label of ['Pendente','Aceita pelo provedor (entrega nao confirmada)','Falhou','Resultado desconhecido: revisao manual']) assert.ok(text.includes(label));
+ assert.ok(!text.includes('wa.me'));assert.ok(!text.includes('Enviar agora'));assert.ok(!text.includes('Entregue'));assert.ok(!text.includes('not-for-display'));
+ // Even incidental connection flags from an adapter cannot imply external readiness.
+ h.snapshot.connected=true;h.snapshot.outboundConfigured=true;
+ h.find(root,n=>n.props['aria-label']==='Atualizar fila').props.onClick();await h.flush();assert.match(JSON.stringify(h.render()),/Envio externo nao verificado \/ bloqueado/);assert.equal(h.networkCalls.length,0);
 });
 test('UI explicit enqueue keeps same request after ambiguous backend response; never sends recipient phone',async()=>{
  const h=uiHarness({failFirst:true});h.render();for(const effect of h.effects)effect();await h.flush();
  let root=h.render();h.find(root,n=>n.type==='button' && JSON.stringify(n.props.children).includes('Adicionar a fila')).props.onClick();await h.flush();
  root=h.render();assert.ok(JSON.stringify(root).includes('Operacao nao confirmada pelo backend'));
  h.find(root,n=>n.type==='button' && JSON.stringify(n.props.children).includes('Adicionar a fila')).props.onClick();await h.flush();
- const commands=h.calls.filter(c=>c.method==='POST').map(c=>JSON.parse(c.body));assert.equal(commands.length,2);assert.equal(commands[0].request_id,commands[1].request_id);
- assert.equal(commands[0].payload.client_id,1);assert.equal(commands[0].payload.action,'enqueue');assert.ok(!('to' in commands[0].payload));assert.ok(!('phone' in commands[0].payload));
+ const commands=h.calls.filter(c=>c.name==='crm_whatsapp_command').map(c=>c.args);assert.equal(commands.length,2);assert.equal(commands[0].p_request,commands[1].p_request);
+ assert.equal(commands[0].p_payload.client_id,1);assert.equal(commands[0].p_payload.action,'enqueue');assert.ok(!('to' in commands[0].p_payload));assert.ok(!('phone' in commands[0].p_payload));assert.equal(h.networkCalls.length,0);
+});
+test('UI RPC failure or missing count is unavailable, never fake zero or stale queue success',async()=>{
+ for(const config of [{readFailure:true},{throwRead:true}]) {
+ const h=uiHarness(config);h.render();for(const effect of h.effects)effect();await h.flush();const text=JSON.stringify(h.render());
+ assert.match(text,/Contagem indisponivel/);assert.ok(!text.includes('Pendentes: 0'));assert.ok(!text.includes('private backend error'));assert.equal(h.networkCalls.length,0);
+ }
+ const h=uiHarness();h.render();for(const effect of h.effects)effect();await h.flush();h.setReadFailure(true);
+ h.find(h.render(),n=>n.props['aria-label']==='Atualizar fila').props.onClick();await h.flush();
+ let text=JSON.stringify(h.render());assert.match(text,/Contagem indisponivel/);assert.ok(!text.includes('Pendentes: 2'));
+ h.setReadFailure(false);h.snapshot.pending_count=null;
+ h.find(h.render(),n=>n.props['aria-label']==='Atualizar fila').props.onClick();await h.flush();text=JSON.stringify(h.render());assert.match(text,/Contagem indisponivel/);assert.ok(!text.includes('Pendentes: 0'));
+ h.snapshot.pending_count=0;h.find(h.render(),n=>n.props['aria-label']==='Atualizar fila').props.onClick();await h.flush();assert.match(JSON.stringify(h.render()),/Pendentes: 0/);
+});
+test('UI consent save is a separate explicit authenticated RPC command, never implicit send',async()=>{
+ const h=uiHarness();h.render();for(const effect of h.effects)effect();await h.flush();
+ const root=h.render();h.find(root,n=>n.type==='button' && JSON.stringify(n.props.children).includes('Salvar consentimento')).props.onClick();await h.flush();
+ const commands=h.calls.filter(c=>c.name==='crm_whatsapp_command');assert.equal(commands.length,1);assert.equal(commands[0].args.p_payload.action,'consent');assert.equal(commands[0].args.p_payload.granted,true);assert.equal(h.networkCalls.length,0);
+ assert.deepEqual(h.calls.map(c=>c.name),['crm_whatsapp_read','crm_whatsapp_command','crm_whatsapp_read']);
 });

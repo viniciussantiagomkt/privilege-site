@@ -20,7 +20,8 @@ contact remain four different operations. No task/contact side effects exist.
    commands additionally require the current admin/manager role. The worker
    rechecks current role/disabled status, ownership, approval, consent and template.
 3. Parent mounts named/default `WhatsAppOutbox` with no props inside existing
-   Automacoes. No existing page, navigation, local adapter or manual link was changed.
+   Automacoes and keys it by current user/role. This follow-up changes no parent
+   page, navigation, local adapter, SQL, worker or dispatch API.
 4. Parent's local adapter implements the RPC contracts below using persistent
    local data, owner authorization, receipts and leases, not fabricated send success.
    An unsupported adapter must return blocked/unavailable, not a zero pending count.
@@ -28,6 +29,38 @@ contact remain four different operations. No task/contact side effects exist.
    schedule a backend worker call. Nothing in this change creates such a schedule.
 
 ## Contracts
+
+### Internal frontend queue (preview-safe, no provider secrets)
+
+The component uses the existing authenticated Supabase client directly:
+`supabase.rpc("crm_whatsapp_read")` on mount/manual refresh and
+`supabase.rpc("crm_whatsapp_command", {p_request: UUID, p_payload: object})`
+only after an explicit consent/enqueue button click. No fetch to Next dispatch,
+Graph, a service endpoint, or another provider exists in the component. No manual
+bearer handling, service key, provider token or sender provisioning is needed.
+The parent's local adapter may implement these same narrow RPCs; an unsupported
+or denied RPC must fail closed. This is internal queue authorization, not sending.
+
+Read supplies the actual owner's recent `items`, total `pending_count`, own
+client IDs/names and DBA-approved sender/template metadata. The component keeps
+only sender alias/scope/templates, ignoring provider phone ID and any incidental
+connection flags. No sender binding is self-declared or created by the UI.
+The database remains authoritative for role, ownership, consent, sender binding,
+template/parameter validation and atomic deduplication. Without approved DBA
+bindings there are no selectable senders; no credentials are needed for read.
+
+The persistent label is "Fila interna. Envio externo nao verificado / bloqueado."
+Reading the DB never establishes `connected` or outbound configuration. Counts
+and item states are DB facts only: RPC error, transport failure or missing/invalid
+count clears the snapshot and displays unavailable, never fabricated zero. A
+confirmed zero is displayed only when returned by the RPC. No optimistic sent
+state is assigned by commands; successful writes trigger an authoritative read.
+An unconfirmed command retains its UUID for a deliberate identical retry.
+
+The following command payloads apply to `p_payload` in the frontend RPC contract
+and also to the optional, unchanged authenticated HTTP wrapper below.
+
+### Optional dispatch HTTP wrapper (not used by the component)
 
 `GET /api/integrations/whatsapp/dispatch`: CRM session bearer validated with
 `getUser`, followed by authenticated `crm_whatsapp_read()`. Returns own recent
@@ -38,7 +71,8 @@ No recipient phone, consent evidence, provider token or service secret is return
 there is deliberately no remote probe. `blocked` is true without outbound readiness.
 Disabled/missing DB/schema returns 503 and `pending_count:null`, never fake zero.
 
-`POST` with CRM bearer accepts only `{request_id: UUID, payload: object}`:
+`POST` with CRM bearer accepts only `{request_id: UUID, payload: object}`.
+Internal command payloads:
 
 - Save/revoke consent: `{action:"consent",client_id,alias,granted:boolean,evidence}`.
   Evidence is a 3-300 character internal reference to explicit consent. Do not
@@ -82,8 +116,12 @@ required before adding delivery receipts/webhook support.
 
 ## Configuration (none activated here)
 
-The feature defaults OFF. `WHATSAPP_API_ENABLED=true` enables authenticated queue
-commands/reads only. Outbound separately requires `WHATSAPP_OUTBOUND_ENABLED=true`,
+The optional HTTP API and outbound feature default OFF. Internal authenticated
+queue RPCs are independent of these flags and of provider/service credentials;
+they are available only after the separately authorized SQL/DBA setup. Preview
+can keep its external-API proxy block and omit all service/provider secrets.
+`WHATSAPP_API_ENABLED=true` enables the optional HTTP wrapper, not the component.
+Outbound separately requires `WHATSAPP_OUTBOUND_ENABLED=true`,
 `WHATSAPP_DEPLOYMENT=production`, `NODE_ENV=production`, and absent or production
 `VERCEL_ENV`. Preview/staging must never receive production activation settings.
 `WHATSAPP_GRAPH_VERSION` must be an explicitly selected supported `vNN.0` version.
@@ -109,11 +147,14 @@ atomic receipt/event rollback, dedup/conflict, template/parameter allowlists,
 exclusive claims, expired/stale leases, account rebinding and role revocation.
 Pure/mock-HTTP tests cover activation guards, Graph host, no credential responses,
 ambiguous outcomes, worker auth, authenticated GET/POST and binding mismatch.
-Component harness tests assert GET-only mounting, truthful state/count labels and
-preserved request UUID after an ambiguous backend response, without a browser.
+Component harness tests assert read-RPC-only mounting, explicit consent/enqueue
+RPC commands, truthful state/count labels, unavailable rather than fake zero on
+RPC failure, preserved request UUID after an ambiguous backend response, and zero
+Graph/Next API/service fetches. No getSession or bearer mock is provided to the UI.
 No test needs a provider, remote database, browser or production personal data.
 
-Delivery checks: 15 new tests plus 16 existing campaign/manual-WhatsApp regressions;
+Delivery checks: 17 WhatsApp tests plus 16 existing campaign/manual-WhatsApp regressions;
 repository-wide `npm run lint`, `npm run typecheck`, and `git diff --check`.
 Browser/visual checks, a production build, full unrelated test suite and real
-provider/webhook interoperability were not performed. Parent wiring is pending.
+provider/webhook interoperability were not performed. Parent integration remains
+parent-owned; no parent files were changed by this follow-up.

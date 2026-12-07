@@ -4,7 +4,7 @@ import { ListPlus, RefreshCw, ShieldCheck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 type Snapshot = {
-  blocked: boolean; connected: boolean; pending_count: number | null;
+  pending_count: number;
   clients: { id: number; name: string }[];
   senders: { alias: string; scope: string; templates: Record<string, Record<string, number>> }[];
   items: { id: string; client_id: number; alias: string; template: string; state: string }[];
@@ -21,27 +21,27 @@ export function WhatsAppOutbox() {
   const [evidence, setEvidence] = useState("");
   const [consent, setConsent] = useState(false);
   const pending = useRef<{ request_id: string; payload: unknown; serialized: string } | null>(null);
-  const api = useCallback(async (command?: { request_id: string; payload: unknown }) => {
-    const session = await supabase.auth.getSession();
-    const token = session.data.session?.access_token;
-    if (!token) throw Error("Sessao indisponivel.");
-    const response = await fetch("/api/integrations/whatsapp/dispatch", { method: command ? "POST" : "GET", cache: "no-store",
-      headers: { Authorization: `Bearer ${token}`, ...(command ? { "Content-Type": "application/json" } : {}) },
-      ...(command ? { body: JSON.stringify(command) } : {}) });
-    const body = await response.json();
-    if (!response.ok) throw Error(body.error === "integration_disabled" ? "Integracao desativada. Contagem indisponivel." : "Operacao nao confirmada pelo backend. Atualize antes de prosseguir.");
-    return body;
+  const read = useCallback(async (): Promise<Snapshot> => {
+    const { data: snapshot, error } = await supabase.rpc("crm_whatsapp_read");
+    if (error || !snapshot || !Number.isSafeInteger(snapshot.pending_count) || snapshot.pending_count < 0 ||
+      !Array.isArray(snapshot.clients) || !Array.isArray(snapshot.senders) || !Array.isArray(snapshot.items)) {
+      throw Error("Fila interna indisponivel. Contagem indisponivel.");
+    }
+    return {
+      pending_count: snapshot.pending_count, clients: snapshot.clients, items: snapshot.items,
+      senders: snapshot.senders.map((sender: Snapshot["senders"][number]) => ({ alias: sender.alias, scope: sender.scope, templates: sender.templates })),
+    };
   }, []);
   const refresh = useCallback(async () => {
-    try { setData(await api()); setError(""); } catch (e) { setData(null); setError((e as Error).message); }
-  }, [api]);
+    try { setData(await read()); setError(""); } catch { setData(null); setError("Fila interna indisponivel. Contagem indisponivel."); }
+  }, [read]);
   useEffect(() => {
     let cancelled = false;
-    void api().then(snapshot => { if (!cancelled) { setData(snapshot); setError(""); } }, e => {
-      if (!cancelled) { setData(null); setError((e as Error).message); }
+    void read().then(snapshot => { if (!cancelled) { setData(snapshot); setError(""); } }, () => {
+      if (!cancelled) { setData(null); setError("Fila interna indisponivel. Contagem indisponivel."); }
     });
     return () => { cancelled = true; };
-  }, [api]);
+  }, [read]);
   const sender = data?.senders.find(s => s.alias === alias);
   const options = Object.entries(sender?.templates || {}).flatMap(([name, languages]) => Object.entries(languages).filter(([, count]) => Number.isInteger(count) && count >= 0 && count <= 20).map(([language, count]) => ({ key: `${name}:${language}`, name, language, count })));
   const selected = options.find(o => o.key === templateKey);
@@ -51,15 +51,21 @@ export function WhatsAppOutbox() {
     const serialized = JSON.stringify(payload);
     if (!pending.current || pending.current.serialized !== serialized) pending.current = { request_id: crypto.randomUUID(), payload, serialized };
     setBusy(true);
-    try { await api(pending.current); pending.current = null; await refresh(); }
-    catch (e) { setError((e as Error).message); }
+    try {
+      const result = await supabase.rpc("crm_whatsapp_command", { p_request: pending.current.request_id, p_payload: pending.current.payload });
+      if (result.error || !result.data) throw Error("unconfirmed");
+      pending.current = null;
+      await refresh();
+    }
+    catch { setError("Operacao nao confirmada pelo backend. Atualize antes de prosseguir."); }
     finally { setBusy(false); }
   }
   return <section aria-label="Fila WhatsApp">
     <h2>WhatsApp</h2>
     <button className="crm-button" title="Atualizar fila" aria-label="Atualizar fila" disabled={busy} onClick={() => void refresh()}><RefreshCw size={16} /></button>
     {error && <p role="alert">{error}</p>}
-    <p role="status">{!data ? "Fila indisponivel" : !data.connected ? `Envio bloqueado. Pendentes: ${data.pending_count ?? "indisponivel"}` : `Pendentes: ${data.pending_count}`}</p>
+    <p>Fila interna. Envio externo nao verificado / bloqueado.</p>
+    <p role="status">{!data ? "Contagem indisponivel" : `Pendentes: ${data.pending_count}`}</p>
     {data && <>
       <label>Cliente<select value={client} onChange={e => { setClient(e.target.value); setConsent(false); setEvidence(""); }}><option value="">Selecionar</option>{data.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>Remetente<select value={alias} onChange={e => { setAlias(e.target.value); setTemplateKey(""); setParams([]); setConsent(false); }}><option value="">Selecionar</option>{data.senders.map(s => <option key={s.alias} value={s.alias}>{s.alias} ({s.scope})</option>)}</select></label>
