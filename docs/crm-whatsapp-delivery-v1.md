@@ -1,0 +1,119 @@
+# WhatsApp delivery adapter v1 (not live connected)
+
+Local implementation only, based on `1924b8f`. No migration was applied remotely,
+no credentials were configured, no provider request/message was made, and nothing
+was pushed, deployed or merged. The existing manual wa.me and RecordContact flows
+are unchanged. Opening a link, enqueueing, provider acceptance and recording a
+contact remain four different operations. No task/contact side effects exist.
+
+## Integration order
+
+1. Review the proposed SQL after the existing CRM foundation/security and
+   `20261105172215_crm_quick_service.sql` (and its existing follow-up migrations).
+   Dependencies: `clients`, `user_roles`, `auth.users`, `auth.uid()`, `crm_private`,
+   `can_manage_commercial()`, `can_manage_operations()`, `crm_normalize_client_phone()`.
+   Applying it requires a separately authorized database change; this is NOT a migration.
+2. A trusted DBA provisions `crm_private.whatsapp_bindings` for each approved
+   actor/account: actor UUID, alias, individual/institutional scope, registered
+   provider phone ID, approval, explicit institutional-role grant, template map.
+   No authenticated user or worker can create/update these bindings. Institutional
+   commands additionally require the current admin/manager role. The worker
+   rechecks current role/disabled status, ownership, approval, consent and template.
+3. Parent mounts named/default `WhatsAppOutbox` with no props inside existing
+   Automacoes. No existing page, navigation, local adapter or manual link was changed.
+4. Parent's local adapter implements the RPC contracts below using persistent
+   local data, owner authorization, receipts and leases, not fabricated send success.
+   An unsupported adapter must return blocked/unavailable, not a zero pending count.
+5. A separately authorized production activation may provision server secrets and
+   schedule a backend worker call. Nothing in this change creates such a schedule.
+
+## Contracts
+
+`GET /api/integrations/whatsapp/dispatch`: CRM session bearer validated with
+`getUser`, followed by authenticated `crm_whatsapp_read()`. Returns own recent
+100 `items`, total `pending_count`, own nondeleted client IDs/names and approved
+sender/template metadata intersected with exact server actor/alias/phone binding.
+No recipient phone, consent evidence, provider token or service secret is returned.
+`connected` denotes configuration readiness, not a successful remote health check;
+there is deliberately no remote probe. `blocked` is true without outbound readiness.
+Disabled/missing DB/schema returns 503 and `pending_count:null`, never fake zero.
+
+`POST` with CRM bearer accepts only `{request_id: UUID, payload: object}`:
+
+- Save/revoke consent: `{action:"consent",client_id,alias,granted:boolean,evidence}`.
+  Evidence is a 3-300 character internal reference to explicit consent. Do not
+  enter unnecessary personal data. Consent is saved separately, never inferred
+  from a link click, campaign attribution, previous contact or an enqueue request.
+- Explicit enqueue: `{action:"enqueue",client_id,alias,template,language,params}`.
+  No recipient number, sender account ID, URL, credential, task or contact field.
+  Templates use a DBA-approved map such as `{"appointment":{"pt_BR":1}}`:
+  exact template/language allowlist, exact positional body parameter count (0-20),
+  text-only values <=500 characters without control characters. No arbitrary
+  header/media/button/free-text message payload is supported.
+
+Owner+request UUID serializes receipt deduplication. Same payload replays its
+original result; changed payload returns PT409. Authorization precedes replay;
+a valid foreign client ID returns 42501, including institutional callers. The
+database resolves/normalizes recipient phone from the owner's existing client
+using the existing Brazilian-number validation; no new country inference is added.
+Consent binds both recipient phone and provider sender phone ID; edits/rebinding
+invalidate it. Outbox insert, pending event and command receipt commit atomically.
+
+Worker: `POST` same endpoint, `X-WhatsApp-Worker: true` and a separate strict
+`Authorization: Bearer <WHATSAPP_WORKER_BEARER>`. The request body is not a send
+instruction and cannot select a recipient or account. One claim per invocation.
+Only service_role can execute `crm_whatsapp_claim()` and
+`crm_whatsapp_result(p_id,p_lease,p_state,p_provider_id)`; no direct table mutation
+grants. Claim uses `FOR UPDATE SKIP LOCKED`, a random lease and 2-minute deadline.
+Result+event commit atomically; identical results replay without another event.
+Expired processing rows become unknown on the next worker claim. A worker outage
+can leave processing visible until that maintenance step; it never reclaims a send.
+
+State machine: pending -> processing -> sent/failed/unknown. Claim-time invalid
+authorization/consent/account/template -> failed without an HTTP request. Timeout,
+network exception, 408, 5xx, redirect or malformed successful response -> unknown.
+Other 4xx -> failed. No automatic retry of any terminal message. A crash after
+claim or an unconfirmed result write expires to unknown, never back to pending.
+Manual reconciliation must inspect the provider before any deliberate new command.
+`sent` means provider accepted a validated wamid, NOT delivered/read or contact
+registered. No delivered state or unsigned webhook is implemented. Verified Meta
+signature, account mapping, event deduplication and status-order handling remain
+required before adding delivery receipts/webhook support.
+
+## Configuration (none activated here)
+
+The feature defaults OFF. `WHATSAPP_API_ENABLED=true` enables authenticated queue
+commands/reads only. Outbound separately requires `WHATSAPP_OUTBOUND_ENABLED=true`,
+`WHATSAPP_DEPLOYMENT=production`, `NODE_ENV=production`, and absent or production
+`VERCEL_ENV`. Preview/staging must never receive production activation settings.
+`WHATSAPP_GRAPH_VERSION` must be an explicitly selected supported `vNN.0` version.
+`WHATSAPP_SENDERS_JSON` is a server-only array of `{actor,alias,phoneId,token}`;
+the exact actor/alias/phoneId must match DBA metadata. The token must belong to
+that approved account. The fixed host is `https://graph.facebook.com`; redirects
+are forbidden. No client-supplied provider URL exists. No tokens/rates are embedded.
+
+Required separately: real provider-owned registered phone accounts, verified
+business/account ownership and app permissions, approved template/language/body
+parameters, server-stored provider access tokens, a >=32-character independent
+worker bearer, `SUPABASE_SERVICE_ROLE_KEY`, and the existing Supabase URL/public key.
+Never put provider/worker/service secrets in NEXT_PUBLIC variables or logs. Tokens
+are used only in authorization headers. No raw provider errors are returned.
+No official provider compatibility/live account verification was performed here:
+all provider HTTP tests are mocks; `v99.0` and synthetic tokens are test-only values.
+
+## Verification
+
+`node --test tests/crm-whatsapp-delivery.test.mjs` runs actual local PGlite tests
+for RLS/foreign-ID isolation, institutional restrictions, explicit consent,
+atomic receipt/event rollback, dedup/conflict, template/parameter allowlists,
+exclusive claims, expired/stale leases, account rebinding and role revocation.
+Pure/mock-HTTP tests cover activation guards, Graph host, no credential responses,
+ambiguous outcomes, worker auth, authenticated GET/POST and binding mismatch.
+Component harness tests assert GET-only mounting, truthful state/count labels and
+preserved request UUID after an ambiguous backend response, without a browser.
+No test needs a provider, remote database, browser or production personal data.
+
+Delivery checks: 15 new tests plus 16 existing campaign/manual-WhatsApp regressions;
+repository-wide `npm run lint`, `npm run typecheck`, and `git diff --check`.
+Browser/visual checks, a production build, full unrelated test suite and real
+provider/webhook interoperability were not performed. Parent wiring is pending.
