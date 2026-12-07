@@ -58,6 +58,7 @@ const nextConfig: NextConfig = {
     ] }];
   },
   env: {
+    PRIVILEGE_CAMPAIGN_LANDING_ORIGIN: process.env.CAMPAIGN_LANDING_ORIGIN || "",
     PRIVILEGE_MEDIA_POLICY: resolvePreviewMediaPolicy({
       VERCEL_ENV: process.env.VERCEL_ENV,
       VERCEL_GIT_COMMIT_REF: process.env.VERCEL_GIT_COMMIT_REF,

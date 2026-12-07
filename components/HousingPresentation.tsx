@@ -18,13 +18,13 @@ export function HousingPresentation() {
     }
     return () => { active = false; };
   }, []);
-  return <main className="mx-auto max-w-3xl p-6" aria-label="Estimativa habitacional compartilhada">
-    <p>Privilege Imoveis</p><h1>Estimativa habitacional</h1>
+  return <main className="mx-auto min-h-screen max-w-3xl space-y-6 px-6 py-10" aria-label="Estimativa habitacional compartilhada">
+    <header className="space-y-2 border-b border-[#446E87]/30 pb-6"><p className="font-semibold text-[#1D4052]">Privilege Imoveis</p><h1 className="text-2xl font-semibold text-[#1D4052]">Estimativa habitacional</h1></header>
     {error && <p role="alert">{error}</p>}
     {!error && !result && <p role="status">Consultando apresentacao...</p>}
     {result && <>
-      <p>{result.notice}</p>
-      <dl className="grid gap-4 sm:grid-cols-2">
+      <p className="text-sm leading-6">{result.notice}</p>
+      <dl className="grid gap-6 border-y border-[#446E87]/30 py-6 text-sm [&_dt]:mb-1 [&_dt]:text-[#446E87] [&_dd]:text-lg [&_dd]:font-semibold sm:grid-cols-2">
         <div><dt>Sistema / prazo</dt><dd>{result.system} / {result.months} meses</dd></div>
         <div><dt>Valor financiado estimado</dt><dd>{estimateMoney(result.principal)}</dd></div>
         <div><dt>Taxa mensal equivalente informada</dt><dd>{(Number(result.monthly_rate) * 100).toFixed(8)}%</dd></div>
