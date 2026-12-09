@@ -32,21 +32,31 @@ test('Actual PGlite RPC, legitimate SQL actors only (not real HTTP/Auth)',async(
  const a='11111111-1111-4111-8111-111111111111', b='33333333-3333-4333-8333-333333333333';
  try {
  await db.exec(sql('tests/fixtures/crm-schema-20261019.sql'));
- for(const f of readdirSync('supabase/migrations').filter(f=>f.startsWith('20261019')||f==='20261028143926_crm_marketing_delivery_notifications.sql'||f.endsWith('_crm_optional_lead_reasons.sql')||f==='20261029184222_crm_campaign_attribution.sql').sort())await db.exec(sql('supabase/migrations/'+f));
- const normalizer=sql('supabase/migrations/20261105172215_crm_quick_service.sql');
- await db.exec(normalizer.slice(normalizer.indexOf('create function public.crm_normalize_client_phone'),normalizer.indexOf('create function public.crm_valid_client_interest')));
+ await db.exec("create role service_role;");
+ for(const f of readdirSync('supabase/migrations').filter(f=>f>='20261019'&&f.endsWith('.sql')).sort())await db.exec(sql('supabase/migrations/'+f));
  await db.exec("do $$begin if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role;end if;end $$;");
+ await db.exec(sql('supabase/proposed/crm_visit_outcomes_v1.sql'));
  await db.exec(sql('supabase/proposed/crm_meta_lead_ingress_v1.sql'));
  await db.exec("insert into organizations(id,name) values('00000000-0000-4000-8000-000000000001','Synthetic organization')");
  for(const [id,role] of [[a,'admin'],[b,'broker']]){await db.query('insert into auth.users(id,email) values($1,$2)',[id,role+'@example.invalid']);await db.query('insert into user_roles(id,role) values($1,$2)',[id,role]);}
  await db.query("insert into brokers(id,name) values($1,'Synthetic broker')",[b]);
  const actor=async(role,uid,query,params=[])=>{await db.exec('begin;set local role '+role);try{await db.query("select set_config('request.jwt.claim.sub',$1,true)",[uid||'']);const result=await db.query(query,params);await db.exec('commit');return result.rows;}catch(e){await db.exec('rollback');throw e;}};
  const campaign=(await actor('authenticated',a,'select crm_save_campaign(null,$1::jsonb) id',[JSON.stringify({name:'Synthetic Meta',scope:'company',platform:'meta',objective:'leads',entry_channel:'native_form',status:'active',routing:'broker',destination_broker_id:b})]))[0].id;
+ await assert.rejects(actor('authenticated',a,"select crm_bind_meta_leads('1','2',$1,'configured_owner',true,true)",[campaign]),{code:'42501'});
+ await db.query("insert into crm_private.meta_lead_approvals(page_id,form_id,owner_id,campaign_id,enabled) values('1','2',$1,$2,true)",[a,campaign]);
+ await db.query("update crm_private.meta_lead_approvals set owner_id=$1",[b]);
+ await assert.rejects(actor('authenticated',a,"select crm_bind_meta_leads('1','2',$1,'configured_owner',true,true)",[campaign]),{code:'42501'});
+ await db.query("update crm_private.meta_lead_approvals set owner_id=$1",[a]);
+ for(const role of ['authenticated','service_role'])await assert.rejects(actor(role,a,"update crm_private.meta_lead_approvals set enabled=true"),{code:'42501'});
  await actor('authenticated',a,"select crm_bind_meta_leads('1','2',$1,'configured_owner',true,true)",[campaign]);
  const ingest=(event='3',phone='83999990000')=>actor('service_role',null,"select crm_ingest_meta_lead('1','2',$1,'Synthetic Contact',$2) result",[event,phone]);
  await assert.rejects(actor('authenticated',b,"select crm_ingest_meta_lead('1','2','3','Synthetic Contact','83999990000')"));
  assert.equal((await ingest())[0].result.replayed,false);
  assert.equal((await ingest())[0].result.replayed,true);
+ await db.exec("update crm_private.meta_lead_approvals set enabled=false");
+ await assert.rejects(ingest('99','83999990099'),{code:'42501'});
+ await db.exec("update crm_private.meta_lead_approvals set enabled=true");
+ assert.equal((await db.query("select bool_and(not reserves_schedule) ok from tasks")).rows[0].ok,true);
  for(const table of ['leads','crm_lead_attributions','lead_assignments','tasks','notifications'])assert.equal((await db.query(`select count(*)::int n from ${table}`)).rows[0].n,1,table);
  await assert.rejects(ingest('4')); // same canonical phone, no merge or duplicate
  assert.equal((await db.query('select count(*)::int n from crm_private.meta_lead_receipts')).rows[0].n,1);
@@ -58,6 +68,9 @@ test('Actual PGlite RPC, legitimate SQL actors only (not real HTTP/Auth)',async(
  assert.equal((await actor('authenticated',a,'select * from leads')).length,0,'management cannot read assigned portfolio');
  await db.query('update brokers set active=true where id=$1',[b]);
  const personal=(await actor('authenticated',b,'select crm_save_campaign(null,$1::jsonb) id',[JSON.stringify({name:'Synthetic personal',scope:'personal',platform:'meta',objective:'leads',entry_channel:'native_form',status:'active',routing:'broker'})]))[0].id;
+ await assert.rejects(actor('authenticated',b,"select crm_bind_meta_leads('1','9',$1,'configured_owner',false,true)",[personal]),{code:'42501'});
+ await assert.rejects(actor('authenticated',b,"select crm_bind_meta_leads('1','2',$1,'configured_owner',false,true)",[personal]),{code:'42501'});
+ await db.query("insert into crm_private.meta_lead_approvals(page_id,form_id,owner_id,campaign_id,enabled) values('1','9',$1,$2,true)",[b,personal]);
  await actor('authenticated',b,"select crm_bind_meta_leads('1','9',$1,'configured_owner',false,true)",[personal]);
  await assert.rejects(actor('authenticated',a,"select crm_bind_meta_leads('1','9',$1,'configured_owner',false,true)",[personal]));
  await actor('service_role',null,"select crm_ingest_meta_lead('1','9','8','Private Synthetic','83999990000')");
@@ -65,6 +78,8 @@ test('Actual PGlite RPC, legitimate SQL actors only (not real HTTP/Auth)',async(
  assert.equal((await actor('authenticated',b,'select * from leads')).length,2,'equal phone does not merge company/personal scopes');
  await assert.rejects(actor('service_role',null,"select crm_ingest_meta_lead('1','9','3','Private Synthetic','83999990000')"),'provider ID global collision');
  const queue=(await actor('authenticated',a,'select crm_save_campaign(null,$1::jsonb) id',[JSON.stringify({name:'Synthetic queue',scope:'company',platform:'meta',objective:'leads',entry_channel:'native_form',status:'active',routing:'institutional'})]))[0].id;
+ await assert.rejects(actor('authenticated',a,"select crm_bind_meta_leads('1','2',$1,'institutional_unassigned',false,true)",[queue]),{code:'42501'});
+ await db.query("insert into crm_private.meta_lead_approvals(page_id,form_id,owner_id,campaign_id,enabled) values('1','10',$1,$2,true)",[a,queue]);
  await actor('authenticated',a,"select crm_bind_meta_leads('1','10',$1,'institutional_unassigned',false,true)",[queue]);
  await actor('service_role',null,"select crm_ingest_meta_lead('1','10','10','Queue Synthetic','83977770000')");
  assert.equal((await actor('authenticated',a,'select * from leads')).length,1);

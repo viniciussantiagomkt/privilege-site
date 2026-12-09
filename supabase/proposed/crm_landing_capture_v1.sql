@@ -48,7 +48,7 @@ declare ctx crm_private.trusted_capture_context; c public.crm_campaigns;
 begin
  if provenance='meta_lead_ads' then
   select * into m from crm_private.meta_lead_bindings b where b.page_id||':'||b.form_id=binding_key and b.enabled for share;
-  if not found then raise exception 'Binding unavailable' using errcode='42501';end if;
+  if not found or not crm_private.meta_binding_approved(m.page_id,m.form_id,m.owner_id,m.campaign_id) then raise exception 'Binding unavailable' using errcode='42501';end if;
   ctx:=(m.campaign_id,m.owner_id,m.scope,m.mode,m.destination,m.follow_up,null,m.approved_by);
  elsif provenance='landing_form' and binding_key ~ '^[a-f0-9]{64}$' then
   select * into l from crm_private.landing_capture_bindings b where b.token_hash=binding_key and b.revoked_at is null and b.expires_at>now() for share;
@@ -176,7 +176,7 @@ begin
  insert into public.crm_lead_attributions(lead_id,campaign_id,campaign_name,platform,provenance,details,routing_result)
  values(result,c.id,c.name,c.platform,provenance,details,route_result);
  if ctx.follow_up and dest is not null then
-  insert into public.tasks(title,broker_id,lead_id,due_at) values('Primeiro contato',dest,result,now());
+  insert into public.tasks(title,broker_id,lead_id,due_at,reserves_schedule) values('Primeiro contato',dest,result,now(),false);
   perform crm_private.emit_notification(dest,case when provenance='meta_lead_ads' then 'meta-lead:' else 'landing-lead:' end||event_id,'Novo lead atribuído','lead_atribuido','lead',result,'/admin/leads?lead='||result);
  end if;
  if provenance='landing_form' then update crm_private.landing_capture_receipts r set lead_id=result where r.action_id=event_id::uuid;

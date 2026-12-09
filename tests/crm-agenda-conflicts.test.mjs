@@ -19,6 +19,15 @@ const visit = { id: 1, scheduled_at: "2026-12-01T12:00:00-03:00", status: "confi
 const snapshot = { tasks: [task], visits: [visit] };
 const candidate = { kind: "task", id: 1, date: task.due_at, brokerId: task.broker_id };
 
+test("commercial followups neither reserve slots nor collide when edited; deleted tasks release slots", () => {
+  const followup = { ...task, reserves_schedule: false };
+  assert.deepEqual(api.agendaConflicts({ tasks: [followup], visits: [visit] }, candidate), []);
+  assert.deepEqual(api.agendaConflicts({ tasks: [followup], visits: [] }, { ...candidate, kind: "visit", id: 9 }), []);
+  assert.deepEqual(api.agendaConflicts(snapshot, { ...candidate, reservesSchedule: false }), []);
+  assert.deepEqual(api.agendaConflicts({ tasks: [{ ...task, deleted_at: "2026-12-01T15:00:00Z" }], visits: [] }, { ...candidate, id: 9 }), []);
+  assert.equal(api.agendaConflicts(snapshot, { ...candidate, id: 9 }).length, 2, "legacy tasks remain exclusive");
+});
+
 test("cross-type collisions exclude only the same entity and normalize offsets", () => {
   assert.deepEqual(api.agendaConflicts(snapshot, candidate), [{ kind: "visit", row: visit }]);
   assert.equal(api.agendaConflicts(snapshot, { ...candidate, id: undefined }).length, 2);

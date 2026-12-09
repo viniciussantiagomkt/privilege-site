@@ -72,20 +72,25 @@ test('Actual PGlite RPCs + mocked official Turnstile HTTP boundary; legitimate S
   landingTokenHash(cap.token),event,extra.name||'Synthetic Contact',phone,JSON.stringify(extra.attribution||{utm_source:'fixture'}),extra.consent??true,extra.proof||landingTokenHash(randomUUID())]);
  try{
   await db.exec(read('tests/fixtures/crm-schema-20261019.sql'));
-  for(const f of readdirSync('supabase/migrations').filter(f=>f.startsWith('20261019')||f==='20261028143926_crm_marketing_delivery_notifications.sql'||f.endsWith('_crm_optional_lead_reasons.sql')||f==='20261029184222_crm_campaign_attribution.sql').sort())await db.exec(read('supabase/migrations/'+f));
-  const normalizer=read('supabase/migrations/20261105172215_crm_quick_service.sql');await db.exec(normalizer.slice(normalizer.indexOf('create function public.crm_normalize_client_phone'),normalizer.indexOf('create function public.crm_valid_client_interest')));
-  await db.exec('create role service_role;');await db.exec(read('supabase/proposed/crm_meta_lead_ingress_v1.sql'));
+  await db.exec('create role service_role;');
+  for(const f of readdirSync('supabase/migrations').filter(f=>f>='20261019'&&f.endsWith('.sql')).sort())await db.exec(read('supabase/migrations/'+f));
+  await db.exec(read('supabase/proposed/crm_visit_outcomes_v1.sql'));
+  await db.exec(read('supabase/proposed/crm_meta_lead_ingress_v1.sql'));
   await db.exec("insert into organizations(id,name) values('00000000-0000-4000-8000-000000000001','Synthetic organization')");
   for(const [who,id] of Object.entries(ids)){
    await db.query('insert into auth.users(id,email) values($1,$2)',[id,who+'@example.invalid']);await db.query('insert into user_roles(id,role) values($1,$2)',[id,['admin','manager'].includes(who)?who:'broker']);
    if(['a','b'].includes(who))await db.query('insert into brokers(id,name) values($1,$2)',[id,'Synthetic '+who]);
   }
   const meta=await save('admin',{platform:'meta',entry_channel:'native_form'});
+  await db.query("insert into crm_private.meta_lead_approvals(page_id,form_id,owner_id,campaign_id,enabled) values('1','2',$1,$2,true)",[ids.admin,meta]);
   await owned('admin',"select crm_bind_meta_leads('1','2',$1,'configured_owner',true,true)",[meta]);
   await service("select crm_ingest_meta_lead('1','2','3','Meta Synthetic','83988880000')");
   await db.exec(read('supabase/proposed/crm_landing_capture_v1.sql'));
   assert.equal((await service("select crm_ingest_meta_lead('1','2','3','Meta Synthetic','83988880000') result"))[0].result.replayed,true,'old Meta receipt survives extraction');
   await service("select crm_ingest_meta_lead('1','2','4','Meta Synthetic','83988880001')");
+  await db.exec("update crm_private.meta_lead_approvals set enabled=false");
+  await assert.rejects(service("select crm_ingest_meta_lead('1','2','5','Meta Synthetic','83988880002')"),{code:'42501'});
+  await db.exec("update crm_private.meta_lead_approvals set enabled=true");
   const general=await save('admin');const cap=await issue('admin',general,'configured_owner',true);
   const metadata=(await anon('select crm_read_campaign_landing($1) metadata',[landingTokenHash(cap.token)]))[0].metadata;
   assert.deepEqual(metadata,{subject:'general',title:'Imóveis'});
@@ -108,6 +113,11 @@ test('Actual PGlite RPCs + mocked official Turnstile HTTP boundary; legitimate S
   await assert.rejects(capture(cap,randomUUID(),'83999990002',{attribution:{broker_id:ids.b}}));
   assert.equal((await db.query('select count(*)::int n from crm_private.landing_capture_receipts')).rows[0].n,1,'failed writes roll back receipts');
   for(const table of ['lead_assignments','tasks','notifications'])assert.equal((await db.query(`select count(*)::int n from ${table}`)).rows[0].n,3,'two Meta + one landing: '+table);
+  assert.equal((await db.query("select bool_and(not reserves_schedule) ok from tasks")).rows[0].ok,true);
+  await db.exec("update tasks set due_at='2090-01-01T12:00:00Z'");
+  await db.query("insert into tasks(title,broker_id,due_at) values('Exclusive appointment',$1,'2090-01-01T12:00:00Z')",[ids.a]);
+  await assert.rejects(db.query("insert into tasks(title,broker_id,due_at) values('Conflicting appointment',$1,'2090-01-01T12:00:00Z')",[ids.a]),{code:'PT409'});
+  await db.exec("delete from tasks where title='Exclusive appointment'");
   const att=(await db.query("select * from crm_lead_attributions where provenance='landing_form'")).rows[0];assert.equal(att.routing_result,'assigned');assert.equal(att.details.utm_source,'fixture');
   for(const who of ['admin','manager','b'])assert.equal((await owned(who,'select * from leads')).length,0,'no overshare '+who);
   await db.query('update user_roles set disabled_at=now() where id=$1',[ids.admin]);await assert.rejects(capture(cap,randomUUID(),'83999990002'));

@@ -16,8 +16,10 @@ export function agendaTime(row: Task | Visit) {
 // Editors have minute precision; persisted seconds must not hide a collision.
 export function agendaConflicts(
   snapshot: AgendaSnapshot,
-  candidate: { kind: AgendaKind; id?: number; date: string; brokerId: string },
+  candidate: { kind: AgendaKind; id?: number; date: string; brokerId: string; reservesSchedule?: boolean },
 ) {
+  const existing = candidate.kind === "task" ? snapshot.tasks.find(row => row.id === candidate.id) : null;
+  if (candidate.kind === "task" && (candidate.reservesSchedule ?? existing?.reserves_schedule) === false) return [];
   const instant = new Date(candidate.date).valueOf();
   if (!candidate.brokerId || !Number.isFinite(instant)) return [];
   return ([
@@ -27,6 +29,7 @@ export function agendaConflicts(
     row.broker_id === candidate.brokerId &&
     !(kind === candidate.kind && row.id === candidate.id) &&
     agendaActive(kind, row.status) &&
+    !(kind === "task" && ("reserves_schedule" in row && row.reserves_schedule === false || "deleted_at" in row && row.deleted_at)) &&
     Math.floor(new Date(agendaTime(row)).valueOf() / 60000) === Math.floor(instant / 60000),
   );
 }
