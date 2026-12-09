@@ -21,7 +21,13 @@ per test plus a summary, never raw SQL rows or database diagnostics.
 
 Bootstrap validates the 11 fixture versions against the first 11 of the 25 active
 migrations, executes the remaining 14, then the immutable restricted historical SQL,
-then all 15 RELEASE_FILES in their exported order, Business last. buildReleasePlan
+records each of those 15 versions after its successful load using an explicit
+synthetic local fixture helper, and asserts the exact sorted 26-version ledger
+against buildReleasePlan before any proposal. Inserts have no conflict suppression
+or overwrite. This is test bookkeeping in a new isolated database, not CLI-applied
+migration evidence, remote history repair, or an official CLI dry run. The report
+labels the ledger source and includes all verified versions. Bootstrap then loads
+all 15 RELEASE_FILES in their exported order, Business last. buildReleasePlan
 also checks the historical count and approved restricted hash. Fixture role DDL is
 removed only for the exact anon/authenticated fixture statements, after creating
 missing cluster roles under a cluster-wide advisory lock. Business SQL is unmodified.
@@ -41,6 +47,13 @@ current Windows user's inherited ACL; no claim of an independently audited ACL.
 The harness never deletes the database or changes the running cluster configuration.
 
 ## Observed Results, 2026-12-09
+
+Correction for all runs documented below: before the ledger fixture follow-up,
+"historical 26" meant historical schema objects loaded, not 26 recorded migration
+versions. Those runs asserted only the fixture's initial 11 ledger rows; raw SQL
+loads did not register the remaining 14 migrations or restricted SQL. The current
+runner explicitly registers and checks all 26 before proposals. Official CLI
+workspace/dry-run validation remains separate in the parent.
 
 Runner base: c3e2379. Final SQL source: parent checkout HEAD 1a34078.
 Parent integration can change during work; private per-file hashes identify the
@@ -93,3 +106,17 @@ still fails: current SQL allows replay instead of returning 42501. The new-propo
 denial after logical deletion passes before the old-receipt assertion fails.
 These regressions remain real failures pending the separate proposal SQL fix.
 Private database/artifact identifier: `crm_realpg_c6300b56afd74a1cb648fbaa1a01dcfc`.
+
+## Ledger Fixture And Final Rerun, 2026-12-09
+
+Final SQL source: parent HEAD `7685de55b7872c4bf08ff0bdd2236ab544c75282`
+(integrated proposal replay reauthorization). Result: **13 PASS, 0 FAIL**, exit 0.
+The bootstrap explicitly asserted the exact 26-version synthetic local ledger
+before loading all 15 proposals in release order. All concurrency, ingress,
+closing, transfer and deletion/replay checks passed. This does not replace the
+parent's official CLI dry run or baseline backup/restore verification.
+
+Private database/artifact identifier: `crm_realpg_51efcc2ca802472b84d6dd3e92a25261`.
+Earlier ledger-fixture run `crm_realpg_44b4d4a1977944fda104733c9a15f7c6`
+loaded SQL before the proposal patch landed and retained the two replay failures;
+it is preserved separately, not overwritten or reported as the final run.

@@ -17,6 +17,7 @@ const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-2
 const q = v => "'" + String(v).replaceAll("'", "''") + "'";
 const json = v => q(JSON.stringify(v)) + '::jsonb';
 const results = [], hashes = [];
+let historicalLedger = null;
 let sessions = 0;
 await mkdir(directory, { recursive: true });
 function sql(statement, db = database) {
@@ -58,6 +59,13 @@ async function load(relative, transform = x => x) {
   hashes.push({ file: relative, sha256: createHash('sha256').update(bytes).digest('hex') });
   await sql(transform(bytes.toString('utf8')));
 }
+async function loadHistoricalFixture(relative) {
+  await load(relative);
+  const version = relative.split('/').at(-1).slice(0, 14);
+  assert.match(version, /^\d{14}$/);
+  // Synthetic local fixture bookkeeping after successful SQL, not CLI/remote repair.
+  await sql(`insert into supabase_migrations.schema_migrations(version) values(${q(version)})`);
+}
 let ready = false;
 await check('bootstrap: native PG17, historical 26 and ordered proposals 15', async () => {
   assert.equal(await sql("select (current_setting('server_version_num')::int/10000=17 and inet_server_port()=55439)::text", 'postgres'), 'true');
@@ -69,10 +77,14 @@ await check('bootstrap: native PG17, historical 26 and ordered proposals 15', as
   assert.equal(files.length, 25);
   const existing = (await sql('select version from supabase_migrations.schema_migrations order by version')).split('\n').map(s => s.trim());
   assert.deepEqual(existing, files.slice(0, 11).map(f => f.slice(0, 14)));
-  for (const file of files.slice(11)) await load('supabase/migrations/' + file);
-  await load('supabase/historical/20261126200403_crm_restricted_preview_capabilities.sql');
+  for (const file of files.slice(11)) await loadHistoricalFixture('supabase/migrations/' + file);
+  await loadHistoricalFixture('supabase/historical/20261126200403_crm_restricted_preview_capabilities.sql');
   const { buildReleasePlan, RELEASE_FILES } = await import(pathToFileURL(join(root, 'scripts/crm-operational-release-plan.mjs')));
-  await buildReleasePlan(root);
+  const plan = await buildReleasePlan(root);
+  const versions = (await sql('select version from supabase_migrations.schema_migrations order by version')).split('\n').map(s => s.trim());
+  assert.equal(versions.length, 26);
+  assert.deepEqual(versions, plan.baseline_crm_history.map(row => row.version).sort());
+  historicalLedger = { source:'synthetic-local-fixture-not-cli', verified_before_proposals:true, fixture_versions:11, recorded_after_successful_load:15, versions };
   assert.equal(RELEASE_FILES.length, 15); assert.equal(RELEASE_FILES.at(-1), 'crm_operational_business_release_v1.sql');
   for (const file of RELEASE_FILES) await load('supabase/proposed/' + file);
   ready = true;
@@ -184,7 +196,7 @@ if (ready) {
     await denied(() => actor(A,`crm_save_proposal(null,0,${q(key)},${json(proposal)})`),'42501');
   });
 }
-const report = { format:'crm-real-postgres-v1', database, endpoint:'127.0.0.1:55439', source_root:root, sessions, sql_actors_not_http_auth:true, preserved:true, hashes, results };
+const report = { format:'crm-real-postgres-v1', database, endpoint:'127.0.0.1:55439', source_root:root, sessions, sql_actors_not_http_auth:true, historical_ledger:historicalLedger, preserved:true, hashes, results };
 await writeFile(join(directory,'results.json'),JSON.stringify(report,null,2));
 console.log(JSON.stringify({summary:true,passed:results.filter(r=>r.status==='PASS').length,failed:results.filter(r=>r.status==='FAIL').length,database,artifacts:directory}));
 process.exitCode = results.some(r=>r.status==='FAIL') ? 1 : 0;
