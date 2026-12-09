@@ -1,0 +1,69 @@
+# Native PostgreSQL independent-connection regression
+
+Run from this checkout (Node built-ins only):
+
+```powershell
+node tests/crm-operational-real-postgres.mjs --root C:/Users/GERENCIA/Documents/Codex/crm-operational-candidate-20261207
+```
+
+Omit `--root` to read SQL from this runner's checkout. No npm install is required.
+The endpoint is hardcoded to `127.0.0.1:55439`, user `crm_test_owner`, executable
+`C:/Program Files/PostgreSQL/17/bin/psql.exe`. Password/service defaults are disabled;
+there is no Supabase, HTTP, external provider, standard-port or production access.
+
+Each invocation creates a random UUID-named database using CREATE DATABASE without
+overwrite or cleanup. Every SQL operation spawns a fresh psql process, with connect,
+statement, lock and process timeouts. Concurrent calls share a future start barrier;
+a separate assertion verifies different native backend PIDs. SQL errors must fail
+psql through ON_ERROR_STOP. Exit 0 means all assertions passed; 1 means regression
+or bootstrap failure; 2 means uncaught runner/infrastructure failure. Output is JSON
+per test plus a summary, never raw SQL rows or database diagnostics.
+
+Bootstrap validates the 11 fixture versions against the first 11 of the 25 active
+migrations, executes the remaining 14, then the immutable restricted historical SQL,
+then all 15 RELEASE_FILES in their exported order, Business last. buildReleasePlan
+also checks the historical count and approved restricted hash. Fixture role DDL is
+removed only for the exact anon/authenticated fixture statements, after creating
+missing cluster roles under a cluster-wide advisory lock. Business SQL is unmodified.
+
+The historical schema has synthetic Auth/Storage adapters. Claims are **SQL test
+actors, not HTTP authentication evidence**. Synthetic owner seeding supplies actor
+claims because original guards enforce ownership even for owner SQL. Runtime RPC
+tests use authenticated/service_role sessions. Client ownership mutation is an
+owner-only reference-revocation probe; actual consented lead transfer and archive
+are tested separately through their real RPCs. No triggers/guards are disabled.
+
+All databases are preserved. Per-run results, source SQL SHA256 hashes and full
+failure diagnostics live only under:
+`%LOCALAPPDATA%/PrivilegeCRM-Operations/review-fixes-20261209/crm_realpg_<uuid>`.
+No dumps, credentials or private artifacts are committed. The directory follows the
+current Windows user's inherited ACL; no claim of an independently audited ACL.
+The harness never deletes the database or changes the running cluster configuration.
+
+## Observed Results, 2026-12-09
+
+Runner base: c3e2379. Final SQL source: parent checkout HEAD 1a34078.
+Parent integration can change during work; private per-file hashes identify the
+actual bytes loaded, rather than asserting HEAD alone freezes a dirty checkout.
+The final run returned exit 1: **9 PASS, 3 FAIL**, 12 checks total.
+
+| Check | Result |
+| --- | --- |
+| Historical 26 + all 15 ordered proposals, native PG17 | PASS |
+| Independent native backend PIDs | PASS |
+| Synthetic seed and valid references | PASS |
+| Simultaneous proposal request replay, changed-body PT409 | PASS |
+| Simultaneous proposal CAS: one winner, one stale PT409 | PASS |
+| Simultaneous commission receipt replay, exact 2001 cents, stale PT409 | PASS |
+| Completed checklist but missing milestones prevents closing | PASS |
+| Two distinct ingress events in one transaction/instant create two followups | FAIL: PT409 schedule conflict |
+| Concurrent same ingress event creates one lead/attribution and one replay | PASS |
+| Consented lead transfer, replay, retained assignment, logical archive | PASS |
+| Proposal replay after client ownership transfer is denied | FAIL: replay was allowed |
+| Deleted client denies both new proposal and old receipt replay | FAIL: new proposal denied, old receipt replay allowed |
+
+The original c3e2379 SQL also allowed completion with missing milestones. This
+assertion passes against the integrated parent. Remaining failures are deliberately
+not converted into expected failures. Parent should rerun after Meta/Agenda and
+reference authorization changes integrate. This is a focused regression harness,
+not complete CRM authorization or end-to-end HTTP certification.
