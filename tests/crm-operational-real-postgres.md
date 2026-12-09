@@ -120,3 +120,39 @@ Private database/artifact identifier: `crm_realpg_51efcc2ca802472b84d6dd3e92a252
 Earlier ledger-fixture run `crm_realpg_44b4d4a1977944fda104733c9a15f7c6`
 loaded SQL before the proposal patch landed and retained the two replay failures;
 it is preserved separately, not overwritten or reported as the final run.
+
+## Held-Transaction Coverage, 2026-12-09
+
+Final SQL source: parent HEAD `9df9b232b165f25f2d3a70ddc75ac909b6bd17c7`.
+Result: **16 PASS, 0 FAIL**, exit 0, including the original 13 checks and:
+
+- Client transfer held uncommitted by the owner fixture blocks proposal replay;
+  after commit, the replay fails with exactly 42501 and the proposal revision stays
+  unchanged. This remains an owner-only client-reference probe, not a client
+  transfer RPC claim; the legitimate consented lead-transfer RPC test is separate.
+- Authenticated client archive RPC held uncommitted blocks proposal replay; after
+  commit, the replay fails with exactly 42501, archive persists, revision unchanged.
+- Closing milestones initialize and complete through actual RPCs. A DBA fixture
+  session locks the case and removes exactly the expected entrega milestone while
+  the authenticated completion command competes. After the holder commits, completion
+  fails with exactly 22023; three completed milestones remain and the case is still
+  aprovado at revision 5. No immutable history is deleted or trigger disabled.
+
+Each new check uses exactly two live native sessions. The holder emits a readiness
+barrier only after its mutation/row lock, and queries pg_blocking_pids from that
+same connection until it observes the specifically named contender blocked by its
+own backend PID. It clears the statistics snapshot on every poll. Only then does
+it commit; both processes are awaited, with rollback cleanup on failure. Polling
+is bounded to six seconds, barriers to ten seconds, plus the existing connection,
+lock, statement and process limits. The JSON PASS evidence explicitly records two
+connections, verified blocking, holder commit and the expected SQLSTATE. These
+are SQL actors and are not evidence of HTTP authentication.
+
+Final private database/artifact identifier:
+`crm_realpg_367edcc7795242818ea9ca563360d057`.
+Initial coverage-attempt evidence is preserved separately as
+`crm_realpg_00d62d2d96ed4815b1ae2459bbd9c875` (13 PASS, 3 FAIL, exit 1).
+Those three initial failures were observer timeouts caused by the harness polling
+a cached pg_stat_activity snapshot, not demonstrated business SQL failures. The
+corrected observer run above proves actual blocking and the final denial outcomes.
+All older failed run artifacts remain untouched.

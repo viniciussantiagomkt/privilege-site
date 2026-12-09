@@ -20,32 +20,58 @@ const results = [], hashes = [];
 let historicalLedger = null;
 let sessions = 0;
 await mkdir(directory, { recursive: true });
-function sql(statement, db = database) {
+function sql(statement, db = database, options = {}) {
+  return startSql(statement, db, options).result;
+}
+function startSql(statement, db = database, { keepOpen = false, applicationName = 'crm-realpg' } = {}) {
   sessions++;
-  return new Promise((resolveResult, reject) => {
-    const env = { ...process.env, PGHOST: '127.0.0.1', PGPORT: '55439', PGUSER: 'crm_test_owner', PGDATABASE: db, PGPASSFILE: join(directory, 'no-password-file'), PGSERVICEFILE: join(directory, 'no-service-file'), PGCONNECT_TIMEOUT: '5', PGOPTIONS: '-c statement_timeout=30000 -c lock_timeout=15000' };
+  const barriers = new Map(['CRM_HOLDER_READY','CRM_WAITER_BLOCKED'].map(name => {
+    let signal; const promise = new Promise(resolveBarrier => { signal = resolveBarrier; });
+    return [name, { promise, signal }];
+  }));
+  let child, ended = false;
+  const result = new Promise((resolveResult, reject) => {
+    const env = { ...process.env, PGHOST: '127.0.0.1', PGPORT: '55439', PGUSER: 'crm_test_owner', PGDATABASE: db, PGAPPNAME: applicationName, PGPASSFILE: join(directory, 'no-password-file'), PGSERVICEFILE: join(directory, 'no-service-file'), PGCONNECT_TIMEOUT: '5', PGOPTIONS: '-c statement_timeout=30000 -c lock_timeout=15000' };
     delete env.PGPASSWORD; delete env.PGSERVICE;
-    const child = spawn(psql, ['-X', '-w', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose'], { env, windowsHide: true });
+    child = spawn(psql, ['-X', '-w', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose'], { env, windowsHide: true });
     let out = '', err = '';
     const timer = setTimeout(() => child.kill(), 45000);
-    child.stdout.on('data', b => out += b); child.stderr.on('data', b => err += b);
+    child.stdout.on('data', b => out += b); child.stderr.on('data', b => {
+      err += b;
+      for (const [name, barrier] of barriers) if (err.includes(`00000: ${name}`)) barrier.signal();
+    });
     child.on('error', e => { clearTimeout(timer); reject(e); });
     child.on('close', code => {
       clearTimeout(timer);
       if (code !== 0) return reject(Object.assign(Error('psql failed'), { code: err.match(/ERROR:\s+([A-Z0-9]{5}):/)?.[1] || 'PROCESS', privateDetail: err }));
       resolveResult(out.trim());
     });
-    child.stdin.end(statement); child.stdin.on('error', () => {});
+    child.stdin.on('error', () => {});
+    if (keepOpen) child.stdin.write(statement + '\n');
+    else { ended = true; child.stdin.end(statement); }
   });
+  return {
+    result,
+    write: text => child.stdin.write(text + '\n'),
+    end: text => { if (!ended) { ended = true; child.stdin.end(text + '\n'); } },
+    async barrier(name) {
+      let timer;
+      try {
+        await Promise.race([barriers.get(name).promise,
+          result.then(() => { throw Error('Session ended before barrier'); }),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Session barrier timed out')), 10000); })]);
+      } finally { clearTimeout(timer); }
+    },
+  };
 }
-async function actor(id, expression, { role = 'authenticated', at } = {}) {
+async function actor(id, expression, { role = 'authenticated', at, applicationName } = {}) {
   const wait = at ? `do $$begin perform pg_sleep(greatest(0,extract(epoch from (${q(at)}::timestamptz-clock_timestamp()))));end$$;` : '';
-  const output = await sql(`begin; set local role ${role}; set local "request.jwt.claim.sub"=${q(id || '')}; set local "request.jwt.claims"=${q(JSON.stringify({sub:id,role}))}; ${wait} select (${expression})::text; commit;`);
+  const output = await sql(`begin; set local role ${role}; set local "request.jwt.claim.sub"=${q(id || '')}; set local "request.jwt.claims"=${q(JSON.stringify({sub:id,role}))}; ${wait} select (${expression})::text; commit;`, database, {applicationName});
   return output ? JSON.parse(output) : null;
 }
 const rpc = (id, name, payload, key = randomUUID(), options) => actor(id, `${name}(${q(key)},${json(payload)})`, options);
 async function check(name, fn) {
-  try { await fn(); results.push({ test: name, status: 'PASS' }); }
+  try { const evidence = await fn(); results.push({ test: name, status: 'PASS', ...(evidence ? { evidence } : {}) }); }
   catch (e) { results.push({ test: name, status: 'FAIL', sqlstate: e.code || null, assertion: e.code === 'ERR_ASSERTION' ? 'assertion failed' : 'execution failed' }); await writeFile(join(directory, `failure-${results.length}.txt`), e.privateDetail || e.stack); }
   console.log(JSON.stringify(results.at(-1)));
 }
@@ -53,6 +79,40 @@ async function denied(fn, code) { await assert.rejects(fn, e => e.code === code)
 async function race(fn) {
   const at = new Date(Date.now() + 1800).toISOString();
   return Promise.allSettled([fn(at, 0), fn(at, 1)]);
+}
+async function heldConflict(mutation, contender, expectedCode) {
+  const tag = 'crm-waiter-' + randomUUID();
+  const holder = startSql(`begin; ${mutation}; do $$begin raise notice 'CRM_HOLDER_READY';end$$;`, database, { keepOpen:true });
+  const settle = promise => promise.then(value => ({value}), error => ({error}));
+  const holding = settle(holder.result);
+  let competing;
+  try {
+    await holder.barrier('CRM_HOLDER_READY');
+    competing = settle(contender(tag));
+    // Observe the wait from the holder itself: exactly two database sessions.
+    holder.write(`do $$declare deadline timestamptz:=clock_timestamp()+interval '6 seconds';begin
+      loop
+        perform pg_stat_clear_snapshot();
+        if exists(select 1 from pg_stat_activity where application_name=${q(tag)}
+          and pg_backend_pid()=any(pg_blocking_pids(pid))) then
+          raise notice 'CRM_WAITER_BLOCKED'; return;
+        end if;
+        if clock_timestamp()>deadline then raise exception 'Competing session did not wait for holder';end if;
+        perform pg_sleep(0.05);
+      end loop;
+    end$$;`);
+    await holder.barrier('CRM_WAITER_BLOCKED');
+    holder.end('commit;');
+    const committed = await holding;
+    if (committed.error) throw committed.error;
+    const outcome = await competing;
+    assert.equal(outcome.error?.code, expectedCode);
+    return { competing_connections:2, blocking_verified:true, holder_committed:true, sqlstate:expectedCode };
+  } finally {
+    holder.end('rollback;');
+    await holding;
+    if (competing) await competing;
+  }
 }
 async function load(relative, transform = x => x) {
   const bytes = await readFile(join(root, relative));
@@ -107,6 +167,7 @@ if (ready) {
       insert into sales(id,client_id,property_id,broker_id,value) values(100,1,1,${q(A)},500000); commit;`);
   });
   const proposal = {client_id:1,property_id:1,value:'500000.00'};
+  let closingCase;
   await check('simultaneous idempotent proposal requests: one durable result', async () => {
     const key = randomUUID();
     const settled = await race(at => actor(A, `crm_save_proposal(null,0,${q(key)},${json(proposal)})`, {at}));
@@ -133,6 +194,7 @@ if (ready) {
   });
   await check('closing completion rejects missing milestones with valid completed checklist', async () => {
     const c = await rpc(A,'crm_closing_command',{action:'create',proposal_id:100,kind:'documentacao',due_at:'2090-01-01T12:00:00Z'});
+    closingCase = c.case_id;
     await rpc(A,'crm_closing_command',{action:'add_item',case_id:c.case_id,revision:1,label:'imovel',due_at:'2090-01-01T12:00:00Z'});
     const detail = await actor(A,`crm_closing_detail(${q(c.case_id)})`);
     await rpc(A,'crm_closing_command',{action:'mark_item',case_id:c.case_id,revision:2,item_id:detail.items[0].id,item_revision:1,status:'conferido',due_at:'2090-01-01T12:00:00Z'});
@@ -140,6 +202,21 @@ if (ready) {
     await rpc(A,'crm_closing_command',{action:'phase',case_id:c.case_id,revision:4,phase:'aprovado'});
     await denied(() => rpc(A,'crm_closing_command',{action:'phase',case_id:c.case_id,revision:5,phase:'concluido'}),'22023');
     assert.equal(await sql(`select phase from crm_closing_cases where id=${q(c.case_id)}`),'aprovado');
+  });
+  await check('closing competition: held case and one missing expected milestone reject completion', async () => {
+    assert.ok(closingCase);
+    await rpc(A,'crm_closing_milestones_command',{action:'initialize',case_id:closingCase,revision:0});
+    const stages = ['itbi','cartorio','registro_contrato','entrega'];
+    for (const [index, stage] of stages.entries()) await rpc(A,'crm_closing_milestones_command',{
+      action:'update',case_id:closingCase,revision:index+1,stage,status:'concluido',due_at:'2090-01-01T12:00:00Z',external_role:'nenhum',reference:'Synthetic checked',decision:'nao_informada',
+    });
+    // Deliberately incomplete synthetic DBA fixture; runtime command remains unmodified.
+    const evidence = await heldConflict(`select id from crm_closing_cases where id=${q(closingCase)} for update;
+      delete from crm_closing_milestones where case_id=${q(closingCase)} and stage='entrega'`,
+      applicationName => rpc(A,'crm_closing_command',{action:'phase',case_id:closingCase,revision:5,phase:'concluido'},randomUUID(),{applicationName}), '22023');
+    assert.equal(await sql(`select phase||':'||revision from crm_closing_cases where id=${q(closingCase)}`),'aprovado:5');
+    assert.equal(await sql(`select count(*) from crm_closing_milestones where case_id=${q(closingCase)} and status='concluido'`),'3');
+    return evidence;
   });
   await check('same-instant ingress: distinct real events create two followups', async () => {
     const campaign = await actor(M,`crm_save_campaign(null,${json({name:'Synthetic Meta',scope:'company',platform:'meta',objective:'leads',entry_channel:'native_form',status:'active',routing:'broker',destination_broker_id:A})})`);
@@ -182,6 +259,27 @@ if (ready) {
     await actor(B,'crm_archive_lead(900)');
     assert.equal(await sql('select count(*) from leads where id=900 and deleted_at is not null'),'1');
     assert.equal(await sql('select count(*) from lead_assignments where lead_id=900'),'1');
+  });
+  await check('competing references: held client transfer blocks replay then denies after commit', async () => {
+    await sql(`insert into clients(id,name,broker_id) values(2,'Synthetic concurrent transfer',${q(A)})`);
+    const payload = {...proposal,client_id:2}, key = randomUUID();
+    const saved = await actor(A,`crm_save_proposal(null,0,${q(key)},${json(payload)})`);
+    const evidence = await heldConflict(`update clients set broker_id=${q(B)} where id=2`,
+      applicationName => actor(A,`crm_save_proposal(null,0,${q(key)},${json(payload)})`,{applicationName}), '42501');
+    assert.equal(await sql('select broker_id from clients where id=2'),B);
+    assert.equal(await sql(`select workflow_revision from proposals where id=${saved.id}`),String(saved.workflow_revision));
+    return evidence;
+  });
+  await check('competing references: held client archive blocks replay then denies after commit', async () => {
+    await sql(`insert into clients(id,name,broker_id) values(3,'Synthetic concurrent archive',${q(A)})`);
+    const payload = {...proposal,client_id:3}, key = randomUUID();
+    const saved = await actor(A,`crm_save_proposal(null,0,${q(key)},${json(payload)})`);
+    const evidence = await heldConflict(`set local role authenticated; set local "request.jwt.claim.sub"=${q(A)};
+      select crm_archive_client(3)`,
+      applicationName => actor(A,`crm_save_proposal(null,0,${q(key)},${json(payload)})`,{applicationName}), '42501');
+    assert.equal(await sql('select (deleted_at is not null)::text from clients where id=3'),'true');
+    assert.equal(await sql(`select workflow_revision from proposals where id=${saved.id}`),String(saved.workflow_revision));
+    return evidence;
   });
   await check('references: client transfer denies proposal replay', async () => {
     const key = randomUUID(); await actor(A,`crm_save_proposal(null,0,${q(key)},${json(proposal)})`);
