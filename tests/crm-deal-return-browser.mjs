@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const base = "http://127.0.0.1:3220";
+const browser = await chromium.launch({ channel: "msedge", headless: true });
+const context = await browser.newContext();
+const page = await context.newPage();
+const checks = [];
+try {
+  await page.goto(base + "/login");
+  await page.locator('input[type="email"]').fill("a@example.invalid");
+  await page.locator('input[type="password"]').fill("demo-local-only");
+  await page.getByRole("button", { name: "Entrar no workspace" }).click();
+  await page.waitForURL(base + "/admin");
+  checks.push("Login normal pelo formulario local, sem injecao de sessao");
+  await page.goto(base + "/admin/negocios");
+  const row = page.getByRole("row").filter({ hasText: "Proposta #1" });
+  await row.getByRole("button", { name: "Abrir negociação", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  assert.equal(await dialog.getByRole("combobox", { name: "Proposta", exact: true }).inputValue(), "1");
+  assert.equal(await dialog.getByRole("textbox", { name: "Condições da negociação" }).inputValue(), "Conferir condições de pagamento");
+  checks.push("Proposta abre negociacao existente e preserva condicoes");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByRole("row").filter({ hasText: "Negociação #1" }).getByRole("button", { name: "Agendar retorno", exact: true }).click();
+  const title = `Retorno de negociacao sintetica ${Date.now()}`;
+  await dialog.getByRole("textbox", { name: "Tarefa / retorno" }).fill(title);
+  const date = new Date(Date.now() + 86400000);
+  await dialog.locator('input[type="datetime-local"]').fill(new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+  const saved = page.waitForResponse(r => r.url().includes("/rest/v1/tasks") && r.request().method() === "POST");
+  await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+  assert.equal((await saved).status(), 201);
+  await dialog.waitFor({ state: "hidden" });
+  await page.goto(base + "/admin/agenda");
+  await page.getByRole("button", { name: "Tarefas", exact: true }).click();
+  await page.getByText(title, { exact: true }).waitFor();
+  checks.push("Retorno vinculado salvo e visivel na agenda");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "/admin/negocios");
+  await page.getByRole("heading", { name: "Propostas e vendas" }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  checks.push("Pagina comercial sem overflow horizontal em 390px");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "Sair da conta", exact: true }).click();
+  await page.waitForURL(base + "/login");
+  await page.goto(base + "/admin/negocios");
+  await page.waitForURL(base + "/login");
+  checks.push("Logout protege novamente a rota comercial");
+  console.log(JSON.stringify({ status: "PASS", scope: "local synthetic fixtures only", checks }, null, 2));
+} finally {
+  await context.close();
+  await browser.close();
+}

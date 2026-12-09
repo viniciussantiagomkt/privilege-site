@@ -26,6 +26,8 @@ import {
   Link2,
   Zap,
   Landmark,
+  ClipboardList,
+  Wallet,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { initials, matches, dateTime } from "@/lib/crm/model";
@@ -40,6 +42,9 @@ export const NAV = [
   { href: "/admin/contatos", label: "Clientes e proprietários", icon: Users },
   { href: "/admin/agenda", label: "Agenda e tarefas", icon: CalendarDays },
   { href: "/admin/negocios", label: "Propostas e vendas", icon: Handshake },
+  { href: "/admin/parcerias", label: "Parcerias autorizadas", icon: Users },
+  { href: "/admin/fechamento", label: "Financiamento e documentos", icon: ClipboardList },
+  { href: "/admin/comissoes", label: "Comissões e recebimentos", icon: Wallet },
   { href: "/admin/campanhas", label: "Campanhas e origem", icon: Megaphone },
   { href: "/admin/analytics", label: "Resultados do site", icon: BarChart3 },
   { href: "/admin/marketing", label: "Central de Marketing", icon: Megaphone },
@@ -54,11 +59,12 @@ export const NAV = [
 ];
 const NAV_GROUPS = [
   { label: "Meu Trabalho", paths: ["/admin/meu-trabalho", "/admin/leads", "/admin/agenda"] },
-  { label: "Carteira", paths: ["/admin/imoveis", "/admin/contatos", "/admin/negocios"] },
+  { label: "Carteira", paths: ["/admin/imoveis", "/admin/contatos", "/admin/negocios", "/admin/parcerias", "/admin/fechamento", "/admin/comissoes"] },
   { label: "Marketing", paths: ["/admin/marketing", "/admin/apresentacoes", "/admin/campanhas", "/admin/empreendimentos"] },
   { label: "Gestão", paths: ["/admin", "/admin/analytics", "/admin/automacoes", "/admin/equipe"] },
 ];
 export function CrmShell({ children }: { children: ReactNode }) {
+  const localDemo = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_CRM_DEMO === "synthetic-loopback" && /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(process.env.NEXT_PUBLIC_SUPABASE_URL || "");
   const path = usePathname();
   const ctx = useWorkspace();
   const [collapsed, setCollapsed] = useState(false);
@@ -113,6 +119,8 @@ export function CrmShell({ children }: { children: ReactNode }) {
         <Link
           href="/admin"
           className="crm-brand"
+          aria-label="Privilege - Visao geral"
+          title="Privilege - Visao geral"
           onClick={() => setMobile(false)}
         >
           <Image
@@ -135,6 +143,7 @@ export function CrmShell({ children }: { children: ReactNode }) {
               key={n.href}
               href={n.href}
               title={n.label}
+              aria-label={ctx.operations && n.href === "/admin/leads" ? "Leads e atribuição" : ctx.operations && n.href === "/admin/equipe" ? "Supervisão da equipe" : n.label}
               aria-current={n.href === path ? "page" : undefined}
               className={n.href === path ? "active" : ""}
               onClick={() => {
@@ -153,23 +162,25 @@ export function CrmShell({ children }: { children: ReactNode }) {
           <div className="crm-sidebar-note">
             <span className="crm-live-dot" />
             <div>
-              <strong>Ambiente de homologação</strong>
-              <p>Dados do staging</p>
+              <strong>{localDemo ? "Demonstração local" : "Ambiente de homologação"}</strong>
+              <p>{localDemo ? process.env.NEXT_PUBLIC_CRM_COMMERCE === "persistent-postgres" ? "PostgreSQL local · dados sintéticos" : "Dados sintéticos em memória" : "Dados do staging"}</p>
             </div>
           </div>
-          <a href="/" target="_blank" rel="noreferrer">
+          <a href="/" target="_blank" rel="noreferrer" aria-label="Ver site público" title="Ver site público">
             <ExternalLink size={18} />
             <span>Ver site público</span>
           </a>
-          <button onClick={() => setCollapsed(!collapsed)}>
+          <button onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} title={collapsed ? "Expandir menu" : "Recolher menu"}>
             {collapsed ? (
               <PanelLeftOpen size={18} />
             ) : (
               <PanelLeftClose size={18} />
             )}
-            <span>Recolher menu</span>
+            <span>{collapsed ? "Expandir menu" : "Recolher menu"}</span>
           </button>
           <button
+            aria-label="Sair da conta"
+            title="Sair da conta"
             onClick={() =>
               void ctx.run(() => supabase.auth.signOut(), "Sessão encerrada.")
             }

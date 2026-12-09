@@ -1,0 +1,12 @@
+{
+  "result": "PASS",
+  "branch": "codex/crm-operational-followup-20261126",
+  "included_in_candidate": false,
+  "checks": [
+    "Combined minimum/maximum shows only Casa no Alto Branco",
+    "Invalid range returns no rows with feedback",
+    "Clear restores supplied portfolio",
+    "360px no page overflow",
+    "Logout"
+  ]
+}

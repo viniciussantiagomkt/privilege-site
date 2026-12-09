@@ -1,0 +1,159 @@
+{
+  "project": "sdpqphiooiuglywcmkxv",
+  "candidate": "a22b4d4b4ece1b8e3039136456d67ccb14f281c8",
+  "manifest_sha256": "51e605ed1086f6fe3cb6d100c5eb0d347b32d161adea049f3146b905a850dfaf",
+  "remaining_case_ids": [
+    "MOVE-crm-property-images",
+    "REMOVE-crm-property-images",
+    "UPSERT-crm-marketing",
+    "RENAME-crm-marketing",
+    "MOVE-crm-marketing",
+    "REMOVE-crm-marketing",
+    "PROPERTY-MEDIA-FIELDS",
+    "PROPERTY-IMAGES-LINK",
+    "PROPERTY-VIDEOS-LINK",
+    "ASSET-VERSION-LINK",
+    "ASSET-RELATION-LINK",
+    "PROPERTY-MEDIA-RPC",
+    "PROPOSAL-WRITE",
+    "NEGOTIATION-WRITE",
+    "SALE-WRITE",
+    "SALE-CONFIRMATION-WRITE",
+    "SALE-REVIEW-RPC"
+  ],
+  "executed": true,
+  "stopped": true,
+  "retries": 0,
+  "calls": [
+    {
+      "case": "OFFICIAL-IDENTITY",
+      "profile": "A",
+      "http": 200,
+      "role": "broker",
+      "private_binding_matches": true,
+      "result": "PASS",
+      "utc": "2026-12-03T21:26:17.553Z"
+    },
+    {
+      "case": "OFFICIAL-IDENTITY",
+      "profile": "B",
+      "http": 200,
+      "role": "broker",
+      "private_binding_matches": true,
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:48.234Z"
+    },
+    {
+      "case": "OFFICIAL-IDENTITY",
+      "profile": "G",
+      "http": 200,
+      "role": "manager",
+      "private_binding_matches": true,
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:49.041Z"
+    },
+    {
+      "case": "OFFICIAL-IDENTITY",
+      "profile": "M",
+      "http": 200,
+      "role": "admin",
+      "private_binding_matches": true,
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:49.503Z"
+    },
+    {
+      "case": "KNOWN-PROPERTY-POSITIVE",
+      "profile": "A",
+      "fixture": "PROPERTY_A",
+      "http": 200,
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:49.620Z"
+    },
+    {
+      "case": "KNOWN-PROPERTY-POSITIVE",
+      "profile": "B",
+      "fixture": "PROPERTY_B",
+      "http": 200,
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:49.735Z"
+    },
+    {
+      "case": "KNOWN-ASSET-POSITIVE",
+      "profile": "A",
+      "fixture": "ASSET_A",
+      "http": 200,
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:49.974Z"
+    },
+    {
+      "case": "ARTIFICIAL-BYTES-BEFORE",
+      "profile": "A",
+      "fixture": "HML03_STORAGE_PROPERTY_A",
+      "bucket": "crm-property-images",
+      "method": "GET",
+      "http": 200,
+      "bytes": 50,
+      "sha256": "d9fe19ced66e68b93dcb7c739106f14322d001995a27607fd99482825d8a9c75",
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:50.396Z"
+    },
+    {
+      "case": "ARTIFICIAL-BYTES-BEFORE",
+      "profile": "A",
+      "fixture": "HML03_STORAGE_MARKETING_A",
+      "bucket": "crm-marketing",
+      "method": "GET",
+      "http": 200,
+      "bytes": 50,
+      "sha256": "ae50a6daf53fbe55ebd2ba737615b3942aa4b2774f1726ba71960c722a6bff3b",
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:50.822Z"
+    },
+    {
+      "case": "MOVE-crm-property-images",
+      "profile": "A",
+      "method": "POST",
+      "endpoint": "/storage/v1/[planned-operation]/[private-path]",
+      "http": 400,
+      "sqlstate": "NoSuchKey",
+      "storage_status": "404",
+      "result": "BLOCKED",
+      "attempts": 1,
+      "utc": "2026-12-03T21:28:50.991Z"
+    },
+    {
+      "case": "STOP",
+      "result": "BLOCKED",
+      "reason": "Unexpected response; no retry or further operations",
+      "utc": "2026-12-03T21:28:50.993Z"
+    },
+    {
+      "case": "LOGOUT",
+      "profile": "A",
+      "http": 204,
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:51.116Z"
+    },
+    {
+      "case": "LOGOUT",
+      "profile": "B",
+      "http": 204,
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:51.227Z"
+    },
+    {
+      "case": "LOGOUT",
+      "profile": "G",
+      "http": 204,
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:51.326Z"
+    },
+    {
+      "case": "LOGOUT",
+      "profile": "M",
+      "http": 204,
+      "result": "PASS",
+      "utc": "2026-12-03T21:28:51.442Z"
+    }
+  ]
+}

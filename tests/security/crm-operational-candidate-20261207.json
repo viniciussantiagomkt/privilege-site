@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-07",
+  "environment": "isolated-local-synthetic",
+  "runtime_commit": "904bb02a217e4c6eb4f37c11566bea09503a92e7",
+  "base_commit": "19eecc2",
+  "remote_writes": false,
+  "deployment": false,
+  "preview_preserved": true,
+  "verification_author": "Codex execution, not independent Work approval",
+  "toolchain": { "node": "24.15.0", "npm": "11.12.1", "next": "16.4.6", "registry": "https://registry.npmjs.org/" },
+  "checks": [
+    { "id": "install", "command": "npm ci", "status": "PASS", "packages_added": 379 },
+    { "id": "lint", "command": "npm run lint", "status": "PASS" },
+    { "id": "typescript", "command": "npm run typecheck", "status": "PASS" },
+    { "id": "tests", "command": "npm test", "status": "PASS", "passed": 377, "failed": 0, "skipped": 0 },
+    { "id": "historical-local-sql", "command": "npm run test:crm-local", "status": "PASS", "passed": 397, "failed": 0 },
+    { "id": "build", "command": "npm run build", "status": "PASS", "mode": "production compilation, synthetic loopback build variables, no remote data" },
+    { "id": "audit-all", "status": "PASS", "vulnerabilities": 0, "prior_dev_only_low": "GHSA-3924-r96c-gp9w", "patch": "minimatch 11.0.9 to 11.0.10 within ^11.0.1; npm update package-lock-only; no override or force" },
+    { "id": "audit-production", "status": "PASS", "vulnerabilities": 0 },
+    { "id": "browser-local-login", "profiles": ["A", "B", "Gestor", "Administrador"], "status": "PASS", "method": "normal local login form; local-only fixture authentication; no injected browser session; four logouts" },
+    { "id": "browser-visit", "profile": "A", "status": "PASS", "effect": "one local existing visit confirmation, revision 0 to 1, history visible after reload; no followup or external send" },
+    { "id": "browser-closing", "profile": "A", "status": "PASS", "effect": "one local synthetic financing case tied to known proposal; six persisted milestones initialized; no credit decision" },
+    { "id": "browser-chain", "profile": "A", "status": "PASS", "effect": "one known own lead/proposal link and immutable reason/history r1; no sale or attributed conversion" },
+    { "id": "browser-account-switch", "status": "PASS", "observed": "B own dashboard and no A closing case in own list; G/Admin aggregate dashboards", "limit": "interface observation complements, does not replace strict SQL/API ownership tests" },
+    { "id": "responsive", "status": "PASS", "viewports": ["1440x1000", "390x844"], "mobile_measured_client_width": 375, "mobile_measured_scroll_width": 375, "surfaces": ["Agenda filters", "Visit results", "Closing milestones", "Commercial chain"], "limit": "browser viewport simulation, not a physical device" },
+    { "id": "anonymous-local-http", "status": "PASS", "login_http": 200, "clients_rest_without_session_http": 401 },
+    { "id": "new-staging-homologation", "status": "BLOCKED", "reason": "not authorized or executed for this new candidate; SQL remains proposed" },
+    { "id": "real-external-integrations", "status": "BLOCKED", "reason": "provider test access, consent, external destination and activation authorization unavailable; no simulated integration called complete" }
+  ],
+  "limitations": [
+    "PGlite role tests are local SQL tests, not legitimate authenticated Supabase Staging HTTP evidence",
+    "No new multi-connection PostgreSQL concurrency rehearsal",
+    "Existing noncritical Next Image logo aspect-ratio warnings remain",
+    "Financial simulation calculation and live bank/document provider integrations are not implemented by manually recorded milestones",
+    "No claim of complete 12-stage commercial homologation"
+  ],
+  "residues": { "location": "private local database outside Git", "preserved": ["visit confirmation history", "one case with six milestones", "one explicit commercial link", "associated idempotency receipts/history"], "remote_residues_changed": false, "cleanup_executed": false }
+}

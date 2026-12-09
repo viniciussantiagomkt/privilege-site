@@ -8,11 +8,15 @@ import { matches } from "@/lib/crm/model";
 import { AdReports } from "./AdReports";
 import { CampaignLandingLink } from "./CampaignLandingLink";
 import { CampaignPerformance } from "./CampaignPerformance";
+import { CampaignFinancials } from "./CampaignFinancials";
+import { CampaignIngressSetup } from "./CampaignIngressSetup";
+import { Settings2 } from "lucide-react";
 const options = (values: Record<string,string>) => Object.entries(values).map(([value,label])=>({value,label}));
 export function Campaigns() {
  const ctx=useWorkspace();
  const [editor,setEditor]=useState<Campaign | "new" | null>(null);
  const [capture,setCapture]=useState<Campaign | null>(null);
+ const [ingress,setIngress]=useState<number | null>(null);
  const [status,setStatus]=useState("");
  const campaigns=ctx.data.crm_campaigns.filter(c=>(!status||c.status===status)&&matches(ctx.query,c.name,c.platform,c.external_campaign_id));
  return <>
@@ -21,6 +25,7 @@ export function Campaigns() {
   <Panel title="Campanhas e contatos no CRM" description="O registro de contatos nesta tela continua manual. A leitura de anúncios não importa formulários ou conversas do WhatsApp."><p className="crm-detail-pill">Ativar uma campanha no CRM não ativa anúncios nas plataformas. Os IDs informados no cadastro não conectam uma conta de anúncios.</p></Panel>
   <div className="crm-toolbar"><label>Estado no CRM <select className="crm-compact-status" value={status} onChange={e=>setStatus(e.currentTarget.value)}><option value="">Todos</option>{options(CAMPAIGN_STATUSES).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label></div>
   <CampaignPerformance campaigns={campaigns}/>
+  <CampaignFinancials />
   <SectionState tables={["crm_campaigns"]}>
    {campaigns.length ? <div className="crm-campaign-grid">{campaigns.map(c=><Panel key={c.id} title={c.name} description={`${campaignLabel(c.platform)} · ${c.scope==="company"?"Institucional":"Minha carteira"}`}>
     <div className="crm-campaign-body">
@@ -28,12 +33,13 @@ export function Campaigns() {
      <p>{c.property_id?`Imóvel: ${ctx.data.properties.find(p=>p.id===c.property_id)?.property_code || "vinculado"}`:c.development_id?`Empreendimento: ${ctx.data.developments.find(d=>d.id===c.development_id)?.name || "vinculado"}`:"Campanha geral"}</p>
      <p>Atendimento: {c.routing==="institutional"?"Recepção institucional":ctx.data.brokers.find(b=>b.id===c.destination_broker_id)?.name || "Corretor responsável"}.</p>
      <p>Configuração de atendimento no CRM. Consulte o painel acima para resultados das contas conectadas.</p>
-     <div className="crm-detail-actions"><Button secondary onClick={()=>setEditor(c)}>Editar campanha</Button><Button disabled={ctx.busy||c.status!=="active"} onClick={()=>setCapture(c)}>Registrar contato</Button><CampaignLandingLink campaign={c}/></div>
+     <div className="crm-detail-actions"><Button secondary onClick={()=>setEditor(c)}>Editar campanha</Button><Button disabled={ctx.busy||c.status!=="active"} onClick={()=>setCapture(c)}>Registrar contato</Button><CampaignLandingLink campaign={c}/>{c.owner_id===ctx.userId&&<Button secondary onClick={()=>setIngress(c.id)}><Settings2 size={16}/> Configurar captação</Button>}</div>
     </div>
    </Panel>)}</div>:<Empty title="Nenhuma campanha nesta seleção" description="Cadastre uma campanha institucional ou da sua carteira. Criar uma campanha no CRM não cria anúncios nas plataformas." />}
   </SectionState>
   {editor&&<CampaignEditor campaign={editor==="new"?null:editor} onClose={()=>setEditor(null)} />}
   {capture&&<CampaignCapture campaign={capture} onClose={()=>setCapture(null)} />}
+  {ingress!==null&&ctx.data.crm_campaigns.filter(c=>c.id===ingress&&c.owner_id===ctx.userId).map(c=><Modal key={`${ctx.userId}:${c.id}`} title="Captação da campanha" description={c.name} onClose={()=>setIngress(null)} wide><CampaignIngressSetup campaign={c} landingOrigin={process.env.PRIVILEGE_CAMPAIGN_LANDING_ORIGIN||""}/></Modal>)}
  </>;
 }
 function CampaignEditor({campaign,onClose}:{campaign:Campaign|null;onClose:()=>void}) {

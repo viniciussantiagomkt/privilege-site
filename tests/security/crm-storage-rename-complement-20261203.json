@@ -1,0 +1,22 @@
+{
+  "project": "sdpqphiooiuglywcmkxv",
+  "candidate": "a22b4d4b4ece1b8e3039136456d67ccb14f281c8",
+  "date": "2026-12-03",
+  "scope": "authorized readonly complement for original RENAME-crm-property-images",
+  "result": "PASS",
+  "original_http_result_preserved": { "http": 400, "storage_status": "404", "code": "NoSuchKey" },
+  "criteria": {
+    "legitimate_profile_positive_read": { "profile": "A", "login_http": 200, "identity_http": 200, "role_http": 200, "private_binding_matches": true, "read_http": 200 },
+    "source_preserved": { "source_count": 1, "path_preserved": true, "id_preserved": true, "version_preserved": true, "bytes": 50, "sha256": "d9fe19ced66e68b93dcb7c739106f14322d001995a27607fd99482825d8a9c75", "expected_matches": true },
+    "destination_absent": { "source": "trusted staging storage.objects read", "count": 0 },
+    "no_partial_rename": { "source_unchanged_since_creation": true, "source_bytes_preserved": true, "destination_absent": true }
+  },
+  "session": { "logout_http": 204, "result": "PASS" },
+  "auth_evidence_utc": "2026-12-03T21:19:23.729Z",
+  "remote_business_writes": 0,
+  "retries": 0,
+  "original_nine_negative_tests_reused": true,
+  "rename_repeated": false,
+  "fixtures_created": false,
+  "limitations": ["PASS covers the four authorized complementary criteria, not the 17 unexecuted cases of the original HTTP manifest.", "No unpublished functionality was incorporated into the frozen publication candidate."]
+}

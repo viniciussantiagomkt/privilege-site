@@ -2,6 +2,7 @@
 import { supabase } from "@/lib/supabase";
 import { dateTime } from "@/lib/crm/model";
 import { useWorkspace } from "./Workspace";
+import { WhatsAppOutbox } from "./WhatsAppOutbox";
 import {
   PageHeading,
   SectionState,
@@ -24,6 +25,7 @@ export function Automations() {
         description="Organize os retornos automaticamente e acompanhe os eventos do CRM."
       />
       <SectionState tables={["crm_automation_preferences", "crm_event_log"]}>
+        {ctx.userId && <WhatsAppOutbox key={`${ctx.userId}:${ctx.role}`} />}
         <Panel
           title="Retorno após gerar apresentação"
           description="Ao gerar um link vinculado a um lead, o CRM cria uma tarefa para você. Nenhuma mensagem externa é enviada."

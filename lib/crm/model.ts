@@ -46,6 +46,8 @@ export interface Contact extends BaseRow {
   contact_type: "cliente" | "proprietario" | "ambos";
 }
 export interface Task extends BaseRow {
+  reserves_schedule?: boolean;
+  deleted_at?: string | null;
   updated_at: string;
   title: string;
   description: string | null;

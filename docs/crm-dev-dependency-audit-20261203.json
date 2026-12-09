@@ -1,0 +1,33 @@
+{
+  "registry": "https://registry.npmjs.org",
+  "initial": {
+    "package": "cross-spawn",
+    "version": "7.0.6",
+    "dev": true,
+    "advisory": "GHSA-ghv9-86vm-4v8m",
+    "fullVulnerabilityCounts": { "info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 1, "total": 1 }
+  },
+  "resolvedVersion": "7.1.2",
+  "postInstall": {
+    "full": {
+      "command": "npm audit --json --registry=https://registry.npmjs.org",
+      "exitCode": 0,
+      "auditReportVersion": 2,
+      "vulnerabilities": {},
+      "metadata": {
+        "vulnerabilities": { "info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, "total": 0 },
+        "dependencies": { "prod": 32, "dev": 382, "optional": 87, "peer": 0, "peerOptional": 0, "total": 451 }
+      }
+    },
+    "production": {
+      "command": "npm audit --omit=dev --json --registry=https://registry.npmjs.org",
+      "exitCode": 0,
+      "auditReportVersion": 2,
+      "vulnerabilities": {},
+      "metadata": {
+        "vulnerabilities": { "info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, "total": 0 },
+        "dependencies": { "prod": 32, "dev": 382, "optional": 87, "peer": 0, "peerOptional": 0, "total": 451 }
+      }
+    }
+  }
+}

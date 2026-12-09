@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { PropertyForm } from "@/components/PropertyForm";
+import { ClientEditor } from "./ClientEditor";
+import { canResumeCapture, captureOwners, linkedCaptureOwners } from "@/lib/crm/capture-flow";
 import { previewMediaSource } from "@/lib/preview-media";
 import { useWorkspace } from "./Workspace";
 import {
@@ -36,6 +38,8 @@ import {
   type Field,
 } from "./UI";
 import { matches, type CrmProperty, dateTime } from "@/lib/crm/model";
+import { PortfolioFiltersBar, PropertyComparison } from "./PortfolioTools";
+import { filterPortfolio, captureGaps, EMPTY_PORTFOLIO_FILTERS } from "@/lib/crm/operations";
 export function PrivateThumbnail({
   url,
   title,
@@ -74,15 +78,19 @@ export function Properties() {
   const [view, setView] = useState("cards");
   const [filter, setFilter] = useState("");
   const [scope, setScope] = useState("");
+  const [searchFilters, setSearchFilters] = useState({ ...EMPTY_PORTFOLIO_FILTERS });
+  const [comparisonIds, setComparisonIds] = useState<number[]>([]);
+  const [comparing, setComparing] = useState(false);
   const [edit, setEdit] = useState<CrmProperty | null>(null);
   const [create, setCreate] = useState(false);
+  const [capture, setCapture] = useState<{ property: CrmProperty | null } | null>(null);
   const [selected, setSelected] = useState<CrmProperty | null>(null);
   useEntityIntent({
     "new:property": () => { setEdit(null); setCreate(true); return true; },
     imovel: (id) => { const row = ctx.data.properties.find(p => p.id === id); if (!row) return false; setSelected(row); return true; },
   });
   const [archive, setArchive] = useState<CrmProperty | null>(null);
-  const properties = ctx.data.properties.filter(
+  const properties = filterPortfolio(ctx.data.properties, searchFilters).filter(
     (p) =>
       matches(ctx.query, p.title, p.property_code, p.location, p.category) &&
       (!scope || p.broker_id === ctx.userId || p.owner_id === ctx.userId) &&
@@ -90,6 +98,7 @@ export function Properties() {
   );
   const canEdit = (p: CrmProperty) =>
     ctx.operations || p.owner_id === ctx.userId || p.broker_id === ctx.userId;
+  const comparisonRows = !ctx.loading && !ctx.errors.properties ? ctx.data.properties.filter(p => comparisonIds.includes(p.id) && !p.deleted_at).slice(0, 3) : [];
   function saved() {
     setEdit(null);
     setCreate(false);
@@ -134,12 +143,15 @@ export function Properties() {
         title="Imóveis"
         description="Da captação à publicação. Todo o seu portfólio sob controle."
         action={
+          <div className="crm-detail-actions">
+          <NewButton onClick={() => setCapture({ property: null })}>Iniciar captação</NewButton>
           <NewButton onClick={() => setCreate(true)}>
             Cadastrar imóvel
           </NewButton>
+          </div>
         }
       />
-      <div className="crm-toolbar">
+      <div className="crm-toolbar crm-property-toolbar">
         <select
           aria-label="Filtrar situação do imóvel"
           value={filter}
@@ -187,6 +199,8 @@ export function Properties() {
           </button>
         </div>
       </div>
+      <PortfolioFiltersBar rows={ctx.errors.properties ? [] : ctx.data.properties} value={searchFilters} onChange={setSearchFilters} />
+      {!!comparisonRows.length && <div className="crm-ops-compare-bar" role="status"><span>{comparisonRows.length} de 3 imóveis selecionados</span><Button secondary onClick={() => setComparisonIds([])}>Limpar seleção</Button><Button disabled={comparisonRows.length < 2} onClick={() => setComparing(true)}>Comparar imóveis</Button></div>}
       <SectionState tables={["properties"]}>
         {properties.length ? (
           view === "cards" ? (
@@ -201,6 +215,7 @@ export function Properties() {
                     <Badge>{p.property_code || `#${p.id}`}</Badge>
                   </div>
                   <div className="crm-property-card-body">
+                    <label className="crm-ops-check"><input type="checkbox" aria-label={`Comparar ${p.title}`} checked={comparisonIds.includes(p.id)} disabled={!comparisonIds.includes(p.id) && comparisonRows.length >= 3} onChange={e => setComparisonIds(ids => e.target.checked ? [...ids.filter(id => ctx.data.properties.some(p => p.id === id)), p.id].slice(0, 3) : ids.filter(id => id !== p.id))} />Comparar</label>
                     <h3>{p.title}</h3>
                     <p>
                       <MapPin
@@ -210,6 +225,8 @@ export function Properties() {
                       {p.location}
                     </p>
                     <strong>{p.price}</strong>
+                    {p.workflow_status === "rascunho" && <p className="crm-capture-gaps">{captureGaps(p, ctx.data, ctx.userId).join(" · ") || "Ficha preenchida; aprovação pendente"}</p>}
+                    {canResumeCapture(p, ctx.userId, ctx.operations) && <Button secondary onClick={() => setCapture({ property: p })}>Retomar captação</Button>}
                     <div className="crm-property-specs">
                       <span>
                         <BedDouble size={12} style={{ display: "inline" }} />{" "}
@@ -308,6 +325,8 @@ export function Properties() {
           </div>
         )}
       </SectionState>
+      {comparing && comparisonRows.length >= 2 && <PropertyComparison rows={comparisonRows} onClose={() => setComparing(false)} onOpen={setSelected} />}
+      {capture && <CaptureFlow key={`${ctx.userId}:${ctx.role}:${capture.property?.id || "new"}`} property={capture.property} onClose={() => setCapture(null)} />}
       {shareProperty && (
         <ShareComposer
           propertyId={shareProperty}
@@ -382,6 +401,7 @@ export function Properties() {
                 </div>
               </div>
               <div className="crm-detail-actions">
+                {canResumeCapture(p, ctx.userId, ctx.operations) && <Button onClick={() => { setSelected(null); setCapture({ property: p }); }}>Retomar captação</Button>}
                 {linkEnabled && (
                   <Button
                     onClick={() => {
@@ -534,6 +554,69 @@ export function Properties() {
       )}
     </>
   );
+}
+function CaptureFlow({ property, onClose }: { property: CrmProperty | null; onClose: () => void }) {
+  const ctx = useWorkspace();
+  const [receipt, setReceipt] = useState(property);
+  const [step, setStep] = useState<"property" | "owner" | "complete">(property ? "owner" : "property");
+  const [creatingOwner, setCreatingOwner] = useState(false);
+  const [editingContactId, setEditingContactId] = useState<number | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [contactId, setContactId] = useState("");
+  const [formBusy, setFormBusy] = useState(false);
+  const current = ctx.data.properties.find(row => row.id === receipt?.id) || null;
+  const unavailable = !ctx.userId || ctx.loading || !!ctx.errors.properties || (!!receipt && !current) || (!!current && !canResumeCapture(current, ctx.userId, ctx.operations));
+  const ownersUnavailable = unavailable || !!ctx.errors.clients || !!ctx.errors.crm_contact_links;
+  const owners = captureOwners(ctx.data, ctx.userId);
+  const linked = current ? linkedCaptureOwners(current.id, ctx.data, ctx.userId) : [];
+  const editingContact = ctx.data.clients.find(row => row.id === editingContactId && row.broker_id === ctx.userId);
+  useEffect(() => {
+    if (!dirty && !formBusy) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, formBusy]);
+  function close() {
+    if (!ctx.busy && !formBusy && (!dirty || window.confirm("Descartar alterações não salvas? O último rascunho salvo será preservado."))) onClose();
+  }
+  return <Modal title="Captação guiada" description={current ? `${current.property_code || `#${current.id}`} · Rascunho salvo` : "Nova captação"} wide onClose={close}>
+    <ol className="crm-detail-actions" aria-label="Etapas da captação">
+      <li aria-current={step === "property" ? "step" : undefined}>1. Imóvel</li>
+      <li aria-current={step === "owner" ? "step" : undefined}>2. Proprietário</li>
+      <li aria-current={step === "complete" ? "step" : undefined}>3. Complementação</li>
+    </ol>
+    {unavailable ? <p role="alert">Aguarde a carga dos imóveis. Se houver erro ou perda de acesso, feche e tente novamente.</p> : <>
+      {step === "property" && <div className="crm-dark-form" onChangeCapture={() => setDirty(true)}><PropertyForm capture onBusyChange={setFormBusy} initialData={current || { broker_id: ctx.operations ? null : ctx.userId }} onSaved={row => { setReceipt(row as CrmProperty); setDirty(false); setStep("owner"); void ctx.reload(); }} /></div>}
+      {step === "owner" && current && <>
+        <h3>Proprietário</h3>
+        {ownersUnavailable ? <p role="alert">Não foi possível confirmar os contatos e vínculos. Recarregue antes de continuar.</p> : <>
+          {linked.map(owner => <p key={owner.id}><strong>{owner.name}</strong> · {owner.phone || owner.email || "Sem contato informado"}</p>)}
+          {creatingOwner ? <ClientEditor key={editingContact?.id || "new"} contact={editingContact} onDirty={() => setDirty(true)} onCancel={() => { if (!dirty || window.confirm("Descartar o contato não salvo?")) { setCreatingOwner(false); setDirty(false); } }} onExisting={id => { setEditingContactId(id); setDirty(false); }} onSaved={id => { setContactId(String(id)); setCreatingOwner(false); setDirty(false); void ctx.reload(); }} /> : <>
+            <form className="crm-form" onSubmit={async e => {
+              e.preventDefault();
+              const owner = owners.find(row => row.id === Number(contactId));
+              if (!owner || ctx.busy || linked.some(row => row.id === owner.id)) return;
+              if (await ctx.run(() => supabase.from("crm_contact_links").insert({ contact_id: owner.id, property_id: current.id, relation: "proprietario" }).select("id").single(), "Proprietário vinculado. A captação e o responsável foram preservados.")) setContactId("");
+            }}>
+              <label>Proprietário da minha carteira<select value={contactId} onChange={e => setContactId(e.target.value)} required><option value="">Selecionar proprietário</option>{owners.filter(owner => !linked.some(row => row.id === owner.id)).map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}</select></label>
+              <Button type="submit" disabled={ctx.busy || !owners.some(owner => owner.id === Number(contactId))}>Vincular proprietário</Button>
+            </form>
+            <Button secondary onClick={() => { setEditingContactId(null); setCreatingOwner(true); }}>Cadastrar proprietário</Button>
+            <label>Completar contato existente<select aria-label="Completar contato existente" value="" onChange={e => { setEditingContactId(Number(e.target.value)); setCreatingOwner(true); }}><option value="">Selecionar contato da minha carteira</option>{ctx.data.clients.filter(row => row.broker_id === ctx.userId).map(row => <option key={row.id} value={row.id}>{row.name} · {row.contact_type}</option>)}</select></label>
+            <div className="crm-form-actions"><Button secondary onClick={() => setStep("property")}>Voltar ao imóvel</Button><Button onClick={() => setStep("complete")}>Continuar</Button></div>
+          </>}
+        </>}
+      </>}
+      {step === "complete" && current && <>
+        <h3>Pendências do rascunho</h3>
+        {ownersUnavailable ? <p role="alert">Contatos ou vínculos indisponíveis; proprietário não confirmado.</p> : <p>{linked.length ? "Proprietário vinculado." : "Proprietário ainda não vinculado."}</p>}
+        <ul>{captureGaps(current, ctx.data, ctx.userId).map(gap => <li key={gap}>{gap}</li>)}</ul>
+        <Button secondary onClick={() => setStep("owner")}>Voltar ao proprietário</Button>
+        <div className="crm-dark-form" onChangeCapture={() => setDirty(true)}><PropertyForm onBusyChange={setFormBusy} initialData={current} onSaved={row => { setReceipt(row as CrmProperty); setDirty(false); void ctx.reload(); ctx.setNotice({ text: "Complementação salva. O imóvel permanece em rascunho.", error: false }); }} /></div>
+      </>}
+    </>}
+    <Button secondary disabled={ctx.busy || formBusy} onClick={close}>Fechar captação</Button>
+  </Modal>;
 }
 function PropertyContactForm({ property }: { property: CrmProperty }) {
   const ctx = useWorkspace();
