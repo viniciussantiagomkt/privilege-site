@@ -42,7 +42,7 @@ export function verifyRecoverySnapshot(approved, current, expectedCrm) {
     const storage = snapshot.platform.storage_history, auth = snapshot.platform.auth_history;
     if (!Array.isArray(storage) || storage.length !== 82 || storage.some((s, i) => s.id !== i || typeof s.name !== "string" || !s.name || !/^[a-f0-9]{40}$/.test(s.hash))) throw Error("Full Storage 0..81 history required");
     if (storage[81].name !== "s3-multipart-uploads-parts-index" || storage[81].hash !== "ffc7c8ec576435de8231e5d2f5b3f76679fde502") throw Error("Storage81 differs");
-    if (!Array.isArray(auth) || auth.length !== 85 || new Set(auth).size !== 85 || auth.some(v => !/^\d{14}$/.test(v)) || !auth.includes("20261116120000")) throw Error("Full reviewed Auth85 history required");
+    if (!Array.isArray(auth) || auth.length !== 85 || new Set(auth).size !== 85 || auth.some(v => v !== "00" && !/^\d{14}$/.test(v)) || !auth.includes("00") || !auth.includes("20261116120000")) throw Error("Full reviewed Auth85 history including historical 00 required");
     if (!Array.isArray(snapshot.platform.roles) || !snapshot.platform.roles.length || !Array.isArray(snapshot.platform.memberships)) throw Error("Roles/memberships required");
     if (snapshot.indexes?.algorithm_version !== "crm-recovery-indexes-v1" || !Array.isArray(snapshot.indexes.items) || snapshot.indexes.items.length !== 274 || snapshot.indexes.items.some(i => !i.valid || !i.ready || !i.live || !i.owner || !i.definition)) throw Error("All 274 reviewed indexes required");
     if (snapshot.fingerprint.categories.columns.count !== 811) throw Error("Unexpected column delta; review needed");
@@ -52,9 +52,9 @@ export function verifyRecoverySnapshot(approved, current, expectedCrm) {
   return { status: "PASS", scope: "catalog and histories only; not proof of identical business/Auth row data" };
 }
 export async function verifyRecoveryFiles(approvedFile, expectedHash, currentFile, expectedCrm) {
-  if (!/^[a-f0-9]{64}$/.test(expectedHash)) throw Error("Explicit reviewed baseline hash required");
+  if (!/^[a-f0-9]{64}$/i.test(expectedHash)) throw Error("Explicit reviewed baseline hash required");
   const bytes = await readFile(approvedFile);
-  if (hash(bytes) !== expectedHash) throw Error("Reviewed baseline SHA-256 mismatch");
+  if (hash(bytes) !== expectedHash.toLowerCase()) throw Error("Reviewed baseline SHA-256 mismatch");
   return verifyRecoverySnapshot(JSON.parse(bytes), JSON.parse(await readFile(currentFile, "utf8")), expectedCrm);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
