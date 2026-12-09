@@ -63,7 +63,7 @@ begin
  perform crm_private.proposal_workflow_refs(actor,p.client_id,p.property_id);
  -- Validate supplied valid foreign IDs BEFORE any business conflict or receipt return.
  if lid is not null then
-   perform 1 from public.leads where id=lid and broker_id=actor for share;
+   perform 1 from public.leads where id=lid and broker_id=actor and deleted_at is null for share;
    if not found then raise exception using errcode='42501',message='Lead indisponivel.'; end if;
  end if;
  if nid is not null then
@@ -135,16 +135,16 @@ begin
  )
  select jsonb_build_object('owner_id',actor,
  'proposals',coalesce((select jsonb_agg(to_jsonb(q)) from (select id,client_id,property_id,status,workflow_revision,workflow_archived_at from eligible order by (id=p_proposal_id) desc nulls last,id desc limit 100) q),'[]'),
- 'leads',coalesce((select jsonb_agg(to_jsonb(q)) from (select id,name from public.leads where broker_id=actor order by id desc limit 100) q),'[]'),
+ 'leads',coalesce((select jsonb_agg(to_jsonb(q)) from (select id,name from public.leads where broker_id=actor and deleted_at is null order by id desc limit 100) q),'[]'),
  'sales',coalesce((select jsonb_agg(to_jsonb(q)) from (select id,client_id,property_id,revision,value from own_sales order by id desc limit 100) q),'[]'),
  'negotiations',coalesce((select jsonb_agg(to_jsonb(q)) from (select n.id,n.proposal_id,n.workflow_revision,n.workflow_archived_at from public.negotiations n join eligible p on p.id=n.proposal_id where p_proposal_id is null or p.id=p_proposal_id order by n.id desc limit 100) q),'[]'),
  'chain',(select to_jsonb(c) from public.crm_commercial_chains c join eligible p on p.id=c.proposal_id where c.owner_id=actor and c.proposal_id=p_proposal_id),
  'events',coalesce((select jsonb_agg(to_jsonb(q)) from (select e.id,e.revision,e.action,e.reason,e.before_data,e.after_data,e.created_at from public.crm_commercial_chain_events e join eligible p on p.id=e.proposal_id where e.owner_id=actor and e.proposal_id=p_proposal_id order by e.id desc limit 100) q),'[]'),
- 'totals',jsonb_build_object('proposals',(select count(*) from eligible),'leads',(select count(*) from public.leads where broker_id=actor),'sales',(select count(*) from own_sales),
+ 'totals',jsonb_build_object('proposals',(select count(*) from eligible),'leads',(select count(*) from public.leads where broker_id=actor and deleted_at is null),'sales',(select count(*) from own_sales),
  'negotiations',(select count(*) from public.negotiations n join eligible p on p.id=n.proposal_id where p_proposal_id is null or p.id=p_proposal_id),
  'events',(select count(*) from public.crm_commercial_chain_events e join eligible p on p.id=e.proposal_id where e.owner_id=actor and e.proposal_id=p_proposal_id)),
  'financial',jsonb_build_object('confirmed_linked_sales',(select count(*) from public.crm_commercial_chains c join eligible p on p.id=c.proposal_id join own_sales s on s.id=c.sale_id
- join public.leads l on l.id=c.lead_id and l.broker_id=actor join public.sale_confirmations f on f.sale_id=s.id
+ join public.leads l on l.id=c.lead_id and l.broker_id=actor and l.deleted_at is null join public.sale_confirmations f on f.sale_id=s.id
  where c.owner_id=actor and p.status='aceita' and p.workflow_archived_at is null and c.proposal_revision=p.workflow_revision and c.sale_revision=s.revision and f.revision=s.revision and f.status='confirmed'
  and (c.negotiation_id is null or exists(select 1 from public.negotiations n where n.id=c.negotiation_id and n.proposal_id=p.id and n.workflow_revision=c.negotiation_revision and n.workflow_archived_at is null))),
  'cost_status','missing','roi',null)) into result;

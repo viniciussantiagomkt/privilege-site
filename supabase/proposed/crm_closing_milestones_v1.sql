@@ -38,15 +38,23 @@ create trigger milestone_requests_immutable before update or delete on public.cr
 create function crm_private.closing_milestones_completion_guard() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
- if new.phase='concluido' and exists(
-  select 1 from public.crm_closing_milestones m where m.case_id=new.id and m.status<>'concluido'
+ if new.phase='concluido' and (
+  not exists(select 1 from public.crm_closing_milestone_history h where h.case_id=new.id)
+  or exists(
+   select 1 from unnest(case when new.kind='financiamento'
+    then array['simulacao','analise_credito','itbi','cartorio','registro_contrato','entrega']
+    else array['itbi','cartorio','registro_contrato','entrega'] end) expected(stage)
+   where not exists(select 1 from public.crm_closing_milestones m
+    where m.case_id=new.id and m.stage=expected.stage and m.status='concluido')
+  )
+  or exists(select 1 from public.crm_closing_milestones m where m.case_id=new.id and m.status<>'concluido')
  ) then
   raise exception using errcode='22023',message='Conclua todos os marcos antes de encerrar o caso';
  end if;
  return new;
 end $$;
 revoke all on function crm_private.closing_milestones_completion_guard() from public,anon,authenticated;
-create trigger closing_milestones_completion_guard before update of phase on public.crm_closing_cases
+create trigger closing_milestones_completion_guard before insert or update on public.crm_closing_cases
  for each row execute function crm_private.closing_milestones_completion_guard();
 
 create function public.crm_closing_milestones_read(p_case uuid) returns jsonb

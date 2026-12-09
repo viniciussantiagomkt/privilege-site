@@ -141,6 +141,35 @@ test('visit outcomes: full historical functions, own portfolios, durable atomic 
     await db.query("insert into visits(id,client_id,property_id,broker_id,scheduled_at) select 100+n,1,1,$1,'2050-01-01Z'::timestamptz+n*interval '1 day' from generate_series(1,51) n",[A]);
     const list=await rpc(A,'crm_visit_outcome_list'); assert.equal(list.length,50);
     assert.equal((await rpc(A,'crm_visit_outcome_list',[list.at(-1).id])).length,3);
+    // Split creator/responsible assignments are legitimate; public visibility alone is not.
+    for(const [index,owner,broker] of [[0,B,A],[1,A,B],[2,A,null],[3,B,B]]) {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)",[Admin]);
+      await db.query('update properties set owner_id=$1,broker_id=$2 where id=1',[owner,broker]);
+      await db.query("select set_config('request.jwt.claim.sub','',false)");
+      const id=900+index;
+      await db.query("insert into visits(id,client_id,property_id,broker_id,scheduled_at) values($1,1,1,$2,'2060-01-01Z'::timestamptz+$3*interval '1 day')",[id,A,index]);
+      const valid=payload({scheduled_at:`2060-01-0${index+1}T00:00:00Z`,followup_due_at:null,followup_title:null});
+      if(index<3) {
+        assert.equal((await rpc(A,'crm_visit_outcome_detail',[id])).visit.id,id);
+        assert.ok((await rpc(A,'crm_visit_outcome_list')).some(v=>v.id===id));
+        assert.equal((await record(A,id,0,valid)).revision,1);
+        for(const user of [B,G,Admin]) {
+          await rejects(rpc(user,'crm_visit_outcome_detail',[id]),'42501');
+          await rejects(record(user,id,0,valid),'42501');
+        }
+      } else {
+        await rejects(rpc(A,'crm_visit_outcome_detail',[id]),'42501');
+        await rejects(record(A,id,0,valid),'42501');
+        assert.equal((await rpc(A,'crm_visit_outcome_list')).length,0);
+      }
+    }
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[Admin]);
+    await db.query('update properties set owner_id=$1,broker_id=$1 where id=1',[A]);
+    await db.query("select set_config('request.jwt.claim.sub','',false)");
+    await db.exec('update properties set deleted_at=now() where id=1');
+    await rejects(rpc(A,'crm_visit_outcome_detail',[1]),'42501');
+    await rejects(record(A,1,3,completed,request),'42501');
+    await db.exec('update properties set deleted_at=null where id=1');
     await db.query('update clients set broker_id=$1 where id=1',[B]);
     await rejects(rpc(A,'crm_visit_outcome_detail',[1]),'42501');
     await rejects(record(A,1,3,completed,request),'42501');

@@ -29,6 +29,7 @@ begin
    where account_id=account.id and campaign_id=c.external_campaign_id and day between p_since and p_until;
   end if;
  end if;
+ -- Keep historical acquisition cost/cohort; archived origins cannot verify live revenue.
  with cohort as (
   select distinct l.id from public.crm_lead_attributions a join public.leads l on l.id=a.lead_id
   where a.campaign_id=c.id and (l.created_at at time zone 'America/Fortaleza')::date between p_since and p_until
@@ -37,7 +38,7 @@ begin
   select s.id,s.client_id,s.value,k.owner_id,s.revision,
    (select count(distinct a.campaign_id) from public.crm_lead_attributions a where a.lead_id=l.id) as attribution_count
   from cohort l join public.crm_commercial_chains k on k.lead_id=l.id
-  join public.leads lead on lead.id=l.id and lead.broker_id=k.owner_id
+  join public.leads lead on lead.id=l.id and lead.broker_id=k.owner_id and lead.deleted_at is null
   join public.proposals p on p.id=k.proposal_id and p.broker_id=k.owner_id and p.workflow_revision=k.proposal_revision
    and p.workflow_archived_at is null and p.status='aceita'
   join public.sales s on s.id=k.sale_id and s.broker_id=k.owner_id and s.revision=k.sale_revision and s.client_id=p.client_id and s.property_id=p.property_id

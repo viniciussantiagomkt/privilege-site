@@ -125,7 +125,7 @@ language sql stable security definer set search_path='' as $$
  select 1 from public.visits v join public.clients c on c.id=v.client_id
  join public.properties p on p.id=v.property_id
  where v.id=p_id and v.broker_id=auth.uid() and c.broker_id=auth.uid() and c.deleted_at is null
- and p.owner_id=auth.uid() and p.broker_id=auth.uid() and p.deleted_at is null)
+ and (p.owner_id=auth.uid() or p.broker_id=auth.uid()) and p.deleted_at is null)
 $$;
 
 create function public.crm_visit_outcome_list(p_before bigint default null) returns jsonb

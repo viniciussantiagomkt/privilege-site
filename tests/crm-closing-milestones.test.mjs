@@ -94,11 +94,41 @@ test('PGlite generic completion guard: RPC rollback/retry, direct PATCH-equivale
  await base({action:'mark_item',case_id:legacy.case_id,revision:2,item_id:legacyItem.id,item_revision:1,status:'conferido',due_at:due});
  await base({action:'phase',case_id:legacy.case_id,revision:3,phase:'analise'});
  await base({action:'phase',case_id:legacy.case_id,revision:4,phase:'aprovado'});
+ await assert.rejects(()=>base({action:'phase',case_id:legacy.case_id,revision:5,phase:'concluido'}),e=>e.code==='22023');
+ await command({...init,case_id:legacy.case_id});
+ let documentRevision=1;
+ for(const stage of ['itbi','cartorio','registro_contrato','entrega'])
+  await command({...update(stage,documentRevision++),case_id:legacy.case_id});
  assert.equal((await base({action:'phase',case_id:legacy.case_id,revision:5,phase:'concluido'})).revision,6);
  await db.exec('reset role');
  assert.equal((await db.query("update crm_closing_cases set phase='concluido' where id=$1 returning phase",[legacy.case_id])).rows[0].phase,'concluido');
  assert.equal((await db.query("select has_table_privilege('authenticated','crm_closing_cases','UPDATE') allowed")).rows[0].allowed,false);
  assert.equal((await db.query("select has_function_privilege('authenticated','crm_private.closing_milestones_completion_guard()','EXECUTE') allowed")).rows[0].allowed,false);
+ } finally {await db.close();}
+});
+
+test('PGlite completion rejects uninitialized, missing and entirely deleted expected stages for both kinds',async()=>{
+ const {db,as,base,command,init}=await setup();
+ try {
+  for(const kind of ['financiamento','documentacao']) {
+   const c=await base({action:'create',proposal_id:1,kind,due_at:due});
+   const close=()=>db.query("update crm_closing_cases set phase='concluido' where id=$1",[c.case_id]);
+   await db.exec('reset role');
+   await assert.rejects(close,e=>e.code==='22023');
+   await as(A); await command({...init,case_id:c.case_id});
+   await db.exec('reset role');
+   await db.query("update crm_closing_milestones set status='concluido' where case_id=$1",[c.case_id]);
+   await db.exec('begin');
+   await db.query("delete from crm_closing_milestones where case_id=$1 and stage='itbi'",[c.case_id]);
+   await assert.rejects(close,e=>e.code==='22023');
+   await db.exec('rollback');
+   await db.exec('begin');
+   await db.query('delete from crm_closing_milestones where case_id=$1',[c.case_id]);
+   await assert.rejects(close,e=>e.code==='22023');
+   await db.exec('rollback');
+   assert.equal((await close()).affectedRows,1);
+   await as(A);
+  }
  } finally {await db.close();}
 });
 

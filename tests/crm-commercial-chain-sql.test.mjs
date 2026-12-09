@@ -101,6 +101,25 @@ test("commercial chain: complete historical foundation, durable references and i
       await rpc("admin", "crm_review_sale", [1, 2, "confirmed", "Revisao atualizada"]);
       assert.equal((await load("a", 1)).financial.confirmed_linked_sales, 1);
     });
+    await t.test("archived lead: strict command/replay denial, no live options, intact chain/history/review", async () => {
+      const body = { ...payload, expected_revision: chain.revision, sale_revision: 2 };
+      const key = randomUUID(); chain = await command("a", body, key);
+      const before = await load("a", 1);
+      await db.exec('update leads set deleted_at=now() where id=1');
+      const archived = await load("a", 1);
+      assert.deepEqual(archived.leads, []); assert.equal(archived.coverage.leads.total, 0);
+      assert.equal(archived.financial.confirmed_linked_sales, 0);
+      assert.deepEqual(archived.chain, before.chain); assert.deepEqual(archived.events, before.events);
+      await rejects(() => command("a", body, key), "42501");
+      await rejects(() => command("a", { ...body, expected_revision: 999 }), "42501");
+      assert.equal((await db.query("select status from sale_confirmations where sale_id=1 and revision=2")).rows[0].status, "confirmed");
+      chain = await command("a", { action:"unlink", proposal_id:1, proposal_revision:1, expected_revision:chain.revision, reason:"Correcao com origem arquivada" });
+      assert.equal(chain.lead_id,null);
+      await rejects(() => command("a", { ...body, expected_revision:chain.revision }), "42501");
+      await db.exec('update leads set deleted_at=null where id=1');
+      chain = await command("a", { ...body, expected_revision:chain.revision });
+      assert.equal((await load("a", 1)).financial.confirmed_linked_sales, 1);
+    });
     await t.test("unlink reason, CAS and atomic receipts; existing sale/review preserved", async () => {
       const body = { action: "unlink", proposal_id: 1, proposal_revision: 1, expected_revision: chain.revision, reason: "Correcao de origem" };
       await rejects(() => command("a", { ...body, reason: " " }), "22023");

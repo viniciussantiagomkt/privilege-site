@@ -66,6 +66,15 @@ test("campaign finance: real SQL cohort, cost coverage, confirmed sales, ledger 
     result = await report(A); assert.equal(result.roas_recorded_commissions, "6.0000"); assert.equal(result.net_recorded_receipts_cents, "60000");
     await db.query("insert into crm_sale_commission_movements(commission_id,installment_id,beneficiary_id,kind,cents,reverses_id,actor_id,reason) values('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc',$1,'reversal',10000,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',$1,'HML reversal')", [A]);
     assert.equal((await report(A)).roas_recorded_commissions, "5.0000");
+    const financialHistory=(await db.query('select * from crm_sale_commission_movements order by id')).rows;
+    await db.exec('update leads set deleted_at=now() where id=1');
+    result=await report(A);
+    assert.equal(result.cohort_leads,1); assert.equal(result.cpl,'100.00');
+    assert.equal(result.confirmed_sales,0); assert.equal(result.unverified_sales_excluded,1);
+    assert.equal(result.cac,null); assert.equal(result.roas_recorded_commissions,null);
+    assert.deepEqual((await db.query('select * from crm_sale_commission_movements order by id')).rows,financialHistory);
+    await db.exec('update leads set deleted_at=null where id=1');
+    assert.equal((await report(A)).roas_recorded_commissions,'5.0000');
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [A]);
     await db.exec("update proposals set status='cancelada' where id=1");
     await db.query("select set_config('request.jwt.claim.sub','',false)");
