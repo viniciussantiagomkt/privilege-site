@@ -153,6 +153,24 @@ begin
   select * into receipt from public.crm_proposal_workflow_receipts where owner_id=actor and request_id=p_request_id;
   if found then
     if receipt.request_body is distinct from body then raise exception using errcode='PT409',message='Requisicao reutilizada com outro conteudo.'; end if;
+    -- A receipt is immutable evidence, not a permanent authorization grant.
+    if p_kind in ('proposal','negotiation') then
+      if p_kind='negotiation' then
+        select * into n from public.negotiations where id=(receipt.result->>'id')::bigint for share;
+        if not found then raise exception using errcode='42501',message='Negociacao indisponivel.'; end if;
+        target:=n.proposal_id;
+      else target:=(receipt.result->>'id')::bigint; end if;
+      select * into p from public.proposals where id=target for share;
+      if not found or p.broker_id is distinct from actor
+        or (p_kind='negotiation' and p.workflow_archived_at is not null)
+      then raise exception using errcode='42501',message='Proposta indisponivel.'; end if;
+      perform 1 from public.clients where id in (p.client_id,(receipt.result->>'client_id')::bigint) for share;
+      perform 1 from public.properties where id in (p.property_id,(receipt.result->>'property_id')::bigint) for share;
+      perform crm_private.proposal_workflow_refs(p.broker_id,p.client_id,p.property_id);
+      if p_kind='proposal' then
+        perform crm_private.proposal_workflow_refs(actor,(receipt.result->>'client_id')::bigint,(receipt.result->>'property_id')::bigint);
+      end if;
+    end if;
     return receipt.result;
   end if;
   if p_kind='preference' then

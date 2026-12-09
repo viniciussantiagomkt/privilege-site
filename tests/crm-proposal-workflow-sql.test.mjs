@@ -172,6 +172,60 @@ test("proposal workflow: PostgreSQL persistence, roles, revisions and transactio
       await rejects(() => actor("a", "insert into tasks(title,broker_id,client_id,property_id,proposal_id,due_at) values('Forged',$1,10,10,$2,now())", [ids.a, foreign.id]), "42501");
       assert.equal((await actor("a", "update tasks set status='concluida' where id=$1 returning id", [task.id])).length, 1);
     });
+    await t.test("receipt replay reauthorizes live and snapshot references for proposal and negotiation create/update/status", async () => {
+      const replays=[];
+      const remember=async(call)=>{
+        const key=randomUUID(), result=await call('a',key);
+        replays.push({result,call:who=>call(who,key)});
+        return result;
+      };
+      let proposal=await remember((who,key)=>saveP(who,null,0,payload,key));
+      const pid=proposal.id;
+      proposal=await remember((who,key)=>saveP(who,pid,1,{workflow_terms:'Updated private terms'},key));
+      proposal=await remember((who,key)=>rpc(who,'crm_proposal_workflow_status',['proposal',pid,2,key,'enviada']));
+      let negotiation=await remember((who,key)=>saveN(who,null,0,{proposal_id:pid,notes:'Private negotiation'},key));
+      const nid=negotiation.id;
+      negotiation=await remember((who,key)=>saveN(who,nid,1,{notes:'Updated negotiation'},key));
+      await remember((who,key)=>rpc(who,'crm_proposal_workflow_status',['negotiation',nid,2,key,'em_andamento']));
+      const evidence=async()=>{
+        const result={};
+        for(const table of ['proposals','negotiations','crm_proposal_workflow_events','crm_proposal_workflow_receipts','tasks','notifications'])
+          result[table]=(await db.query(`select to_jsonb(x) row from ${table} x order by to_jsonb(x)::text`)).rows;
+        return result;
+      };
+      const before=await evidence();
+      for(const replay of replays) {
+        assert.deepEqual(await replay.call('a'),replay.result);
+        for(const who of ['b','manager','admin']) await rejects(()=>replay.call(who),'42501');
+      }
+      const lifecycle=[
+        ["update clients set broker_id=$1 where id=10",[ids.b],"update clients set broker_id=$1 where id=10",[ids.a]],
+        ["update clients set deleted_at=now() where id=10",[],"update clients set deleted_at=null where id=10",[]],
+        ["update properties set owner_id=$1,broker_id=$1 where id=10",[ids.b],"update properties set owner_id=$1,broker_id=$1 where id=10",[ids.a]],
+        ["update properties set deleted_at=now() where id=10",[],"update properties set deleted_at=null where id=10",[]],
+      ];
+      for(const [change,args,restore,restoreArgs] of lifecycle) {
+        await db.query("select set_config('request.jwt.claim.sub',$1,false)",[ids.admin]);
+        await db.query(change,args);
+        await db.query("select set_config('request.jwt.claim.sub','',false)");
+        for(const replay of replays) await rejects(()=>replay.call('a'),'42501');
+        assert.deepEqual(await evidence(),before);
+        await db.query("select set_config('request.jwt.claim.sub',$1,false)",[ids.admin]);
+        await db.query(restore,restoreArgs);
+        await db.query("select set_config('request.jwt.claim.sub','',false)");
+        for(const replay of replays) assert.deepEqual(await replay.call('a'),replay.result);
+        assert.deepEqual(await evidence(),before);
+      }
+      // Repointing a proposal does not authorize disclosure of its old receipt snapshot.
+      await db.query("insert into clients(id,name,broker_id) values(50,'Synthetic replacement',$1)",[ids.a]);
+      await saveP('a',pid,proposal.workflow_revision,{client_id:50});
+      await db.query('update clients set broker_id=$1 where id=10',[ids.b]);
+      const changed=await evidence();
+      for(const replay of replays.slice(0,3)) await rejects(()=>replay.call('a'),'42501');
+      for(const replay of replays.slice(3)) assert.deepEqual(await replay.call('a'),replay.result);
+      assert.deepEqual(await evidence(),changed);
+      await db.query('update clients set broker_id=$1 where id=10',[ids.a]);
+    });
     await t.test("bounded own coverage is explicit; authorized deep links prioritize older records", async () => {
       await db.query("select set_config('request.jwt.claim.sub',$1,false)", [ids.a]);
       await db.exec("select setval(pg_get_serial_sequence('public.proposals','id'),1000)");
