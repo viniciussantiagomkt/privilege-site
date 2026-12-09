@@ -51,7 +51,7 @@ async function check(name, fn) {
 async function denied(fn, code) { await assert.rejects(fn, e => e.code === code); }
 async function race(fn) {
   const at = new Date(Date.now() + 1800).toISOString();
-  return Promise.allSettled([fn(at), fn(at)]);
+  return Promise.allSettled([fn(at, 0), fn(at, 1)]);
 }
 async function load(relative, transform = x => x) {
   const bytes = await readFile(join(root, relative));
@@ -131,15 +131,26 @@ if (ready) {
   });
   await check('same-instant ingress: distinct real events create two followups', async () => {
     const campaign = await actor(M,`crm_save_campaign(null,${json({name:'Synthetic Meta',scope:'company',platform:'meta',objective:'leads',entry_channel:'native_form',status:'active',routing:'broker',destination_broker_id:A})})`);
+    // Trusted DBA baseline only; runtime actors cannot provision external approvals.
+    await sql(`insert into crm_private.meta_lead_approvals(page_id,form_id,owner_id,campaign_id,enabled) values('1','2',${q(M)},${campaign},true)`);
     await actor(M,`to_jsonb(crm_bind_meta_leads('1','2',${campaign},'configured_owner',true,true))`);
     // One transaction fixes now() to the same instant for both genuine ingress calls.
     await sql("begin; set local role service_role; select crm_ingest_meta_lead('1','2','301','Synthetic One','83999990001'); select crm_ingest_meta_lead('1','2','302','Synthetic Two','83999990002'); commit;");
     assert.equal(await sql("select count(*) from tasks where lead_id in(select lead_id from crm_private.meta_lead_receipts where provider_lead_id in('301','302'))"),'2');
+    assert.equal(await sql("select count(distinct due_at) from tasks where lead_id in(select lead_id from crm_private.meta_lead_receipts where provider_lead_id in('301','302'))"),'1');
     const settled = await race(at => actor(null,"crm_ingest_meta_lead('1','2','301','Synthetic One','83999990001')",{role:'service_role',at}));
     assert.ok(settled.every(r => r.status === 'fulfilled' && r.value.replayed === true));
   });
+  await check('simultaneous distinct ingress events: independent connections both create followups', async () => {
+    const settled = await race((at, index) => actor(null,`crm_ingest_meta_lead('1','2',${q(303+index)},'Synthetic Independent',${q('8399999000'+(4+index))})`,{role:'service_role',at}));
+    assert.ok(settled.every(r => r.status === 'fulfilled' && r.value.replayed === false));
+    assert.equal(await sql("select count(*) from crm_private.meta_lead_receipts where provider_lead_id in('303','304') and lead_id is not null"),'2');
+    assert.equal(await sql("select count(*) from crm_lead_attributions where lead_id in(select lead_id from crm_private.meta_lead_receipts where provider_lead_id in('303','304'))"),'2');
+    assert.equal(await sql("select count(*) from tasks where not reserves_schedule and lead_id in(select lead_id from crm_private.meta_lead_receipts where provider_lead_id in('303','304'))"),'2');
+  });
   await check('simultaneous ingress event replay: one lead and one attribution', async () => {
     const campaign = await actor(M,`crm_save_campaign(null,${json({name:'Synthetic concurrent Meta',scope:'company',platform:'meta',objective:'leads',entry_channel:'native_form',status:'active',routing:'broker',destination_broker_id:B})})`);
+    await sql(`insert into crm_private.meta_lead_approvals(page_id,form_id,owner_id,campaign_id,enabled) values('11','12',${q(M)},${campaign},true)`);
     await actor(M,`to_jsonb(crm_bind_meta_leads('11','12',${campaign},'configured_owner',false,true))`);
     const settled = await race(at => actor(null,"crm_ingest_meta_lead('11','12','401','Synthetic Concurrent','83999990003')",{role:'service_role',at}));
     assert.ok(settled.every(r => r.status === 'fulfilled'));

@@ -45,7 +45,7 @@ The harness never deletes the database or changes the running cluster configurat
 Runner base: c3e2379. Final SQL source: parent checkout HEAD 1a34078.
 Parent integration can change during work; private per-file hashes identify the
 actual bytes loaded, rather than asserting HEAD alone freezes a dirty checkout.
-The final run returned exit 1: **9 PASS, 3 FAIL**, 12 checks total.
+That run returned exit 1: **9 PASS, 3 FAIL**, 12 checks total.
 
 | Check | Result |
 | --- | --- |
@@ -67,3 +67,29 @@ assertion passes against the integrated parent. Remaining failures are deliberat
 not converted into expected failures. Parent should rerun after Meta/Agenda and
 reference authorization changes integrate. This is a focused regression harness,
 not complete CRM authorization or end-to-end HTTP certification.
+
+## Meta Approval Follow-Up, 2026-12-09
+
+Rerun SQL source: parent HEAD `79751de4c1271c015c7ad954b51cfe0a2b633ea1`.
+Result: **11 PASS, 2 FAIL**, 13 checks, exit 1. Historical 26 and ordered 15
+proposals still load successfully, with Business last.
+
+Both Meta binding setups now insert an exact page/form/manager-owner/campaign
+approval with enabled=true using the database owner as trusted DBA baseline
+provisioning. Binding itself remains an authenticated manager call. No approval
+RPC, runtime privilege bypass, business SQL change or additional full ingress
+fixture was introduced; the dedicated `tests/crm-ingress-postgres-local.mjs`
+suite in the parent remains separate.
+
+Ingress checks now pass for two events with exactly equal transaction-time
+followup deadlines, concurrent replay of one event, and two distinct events
+released together through separate psql processes/connections. The latter asserts
+both calls succeed without replay and persist exactly two receipts, attributions
+and non-reserving followups. A shared future barrier gives simultaneous release,
+not a claim that independent transaction timestamps are byte-identical.
+
+Only proposal receipt replay after client ownership transfer or logical deletion
+still fails: current SQL allows replay instead of returning 42501. The new-proposal
+denial after logical deletion passes before the old-receipt assertion fails.
+These regressions remain real failures pending the separate proposal SQL fix.
+Private database/artifact identifier: `crm_realpg_c6300b56afd74a1cb648fbaa1a01dcfc`.
