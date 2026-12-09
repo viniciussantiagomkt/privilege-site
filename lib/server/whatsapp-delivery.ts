@@ -65,7 +65,11 @@ export async function dispatchWorker(request: Request, env: Env, db: SupabaseCli
   if (claim.error) return reply({ error: "queue_unavailable" }, 503);
   if (!claim.data) return reply({ processed: 0 });
   const item = claim.data as Claim;
-  const result = await deliver(item, env, fetcher);
+  const allowed = await db.rpc("crm_whatsapp_dispatch_allowed", { p_id: item.id, p_lease: item.lease });
+  if (allowed.error) return reply({ error: "authorization_unconfirmed", review_required: true }, 503);
+  const result: ProviderResult = allowed.data === true
+    ? await deliver(item, env, fetcher)
+    : { state: "failed", providerId: null };
   const saved = await db.rpc("crm_whatsapp_result", { p_id: item.id, p_lease: item.lease, p_state: result.state, p_provider_id: result.providerId });
   // An unsaved result leaves a lease that expires to unknown, never pending.
   if (saved.error) return reply({ error: "result_unconfirmed", review_required: true }, 503);

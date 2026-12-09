@@ -10,7 +10,8 @@ contact remain four different operations. No task/contact side effects exist.
 
 1. Review the proposed SQL after the existing CRM foundation/security and
    `20261105172215_crm_quick_service.sql` (and its existing follow-up migrations).
-   Dependencies: `clients`, `user_roles`, `auth.users`, `auth.uid()`, `crm_private`,
+   Dependencies: `clients`, `user_roles`, `brokers`, `auth.users` (including
+   `banned_until`; soft deletion checked when `deleted_at` exists), `auth.uid()`, `crm_private`,
    `can_manage_commercial()`, `can_manage_operations()`, `crm_normalize_client_phone()`.
    Applying it requires a separately authorized database change; this is NOT a migration.
 2. A trusted DBA provisions `crm_private.whatsapp_bindings` for each approved
@@ -18,7 +19,9 @@ contact remain four different operations. No task/contact side effects exist.
    provider phone ID, approval, explicit institutional-role grant, template map.
    No authenticated user or worker can create/update these bindings. Institutional
    commands additionally require the current admin/manager role. The worker
-   rechecks current role/disabled status, ownership, approval, consent and template.
+   rechecks current role/disabled status, Auth existence/soft deletion/ban,
+   active broker membership for broker/corretor roles, ownership, approval,
+   consent and template. Admin/manager roles do not require a broker row.
 3. Parent mounts named/default `WhatsAppOutbox` with no props inside existing
    Automacoes and keys it by current user/role. This follow-up changes no parent
    page, navigation, local adapter, SQL, worker or dispatch API.
@@ -97,11 +100,20 @@ Worker: `POST` same endpoint, `X-WhatsApp-Worker: true` and a separate strict
 `Authorization: Bearer <WHATSAPP_WORKER_BEARER>`. The request body is not a send
 instruction and cannot select a recipient or account. One claim per invocation.
 Only service_role can execute `crm_whatsapp_claim()` and
+`crm_whatsapp_dispatch_allowed(p_id,p_lease)` and
 `crm_whatsapp_result(p_id,p_lease,p_state,p_provider_id)`; no direct table mutation
 grants. Claim uses `FOR UPDATE SKIP LOCKED`, a random lease and 2-minute deadline.
 Result+event commit atomically; identical results replay without another event.
 Expired processing rows become unknown on the next worker claim. A worker outage
 can leave processing visible until that maintenance step; it never reclaims a send.
+
+The worker revalidates the exact processing ID/lease immediately before calling
+the provider. Both checks use the queued owner's identity and current database
+records, never a fabricated user JWT, auth session or `auth.uid()` impersonation.
+A definite dispatch denial records failed without HTTP; RPC error/transport
+ambiguity performs no HTTP and leaves the lease to expire to unknown. Neither
+path retries. The database check and external HTTP call are not one transaction:
+revocation after the final check cannot retract an already-started provider call.
 
 State machine: pending -> processing -> sent/failed/unknown. Claim-time invalid
 authorization/consent/account/template -> failed without an HTTP request. Timeout,
@@ -153,7 +165,19 @@ RPC failure, preserved request UUID after an ambiguous backend response, and zer
 Graph/Next API/service fetches. No getSession or bearer mock is provided to the UI.
 No test needs a provider, remote database, browser or production personal data.
 
-Delivery checks: 17 WhatsApp tests plus 16 existing campaign/manual-WhatsApp regressions;
+Correction from `c3e2379`: 30 WhatsApp tests, including queued-then-banned,
+disabled, inactive/missing broker, soft-deleted Auth user and changed-role cases
+at both claim and dispatch, plus an active-broker/expired-ban positive send.
+All SQL execution is local PGlite and all provider calls are mocked.
+Historical migration SQL and the existing 15 units are unchanged.
+
+Correction verification: full `npm test` passed 437 tests; focused WhatsApp
+passed 30 tests; `npm run lint`, `npm run typecheck`, and `git diff --check`
+passed. The initial full run exposed the historical Auth fixture's missing
+`deleted_at`; the actor predicate now uses the optional row JSON field, keeping
+that historical schema unchanged while rejecting soft-deleted modern users.
+
+Delivery checks also include existing campaign/manual-WhatsApp regressions;
 repository-wide `npm run lint`, `npm run typecheck`, and `git diff --check`.
 Browser/visual checks, a production build, full unrelated test suite and real
 provider/webhook interoperability were not performed. Parent integration remains

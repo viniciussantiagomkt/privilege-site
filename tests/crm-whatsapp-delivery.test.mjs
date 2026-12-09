@@ -12,7 +12,8 @@ const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-00000
 async function setup() {
  const db=new PGlite();
  await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create schema crm_private;
- create table auth.users(id uuid primary key); insert into auth.users values('${A}'),('${B}');
+ create table auth.users(id uuid primary key, banned_until timestamptz, deleted_at timestamptz); insert into auth.users(id) values('${A}'),('${B}');
+ create table public.brokers(id uuid primary key, active boolean); insert into public.brokers values('${A}',true),('${B}',true);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  create function public.can_manage_commercial() returns boolean language sql stable as $$select auth.uid() is not null$$;
  create function public.can_manage_operations() returns boolean language sql stable as $$select auth.uid()='${A}'::uuid$$;
@@ -43,6 +44,8 @@ test('PGlite owner RLS, foreign 42501, no self-provision or public/service enque
  for(const payload of [{action:'enqueue',client_id:1,alias:'own',template:'appointment',language:'pt_BR',params:['x']},{action:'consent',client_id:1,alias:'own',granted:true,evidence:'fake'}]) await assert.rejects(()=>command(payload),e=>e.code==='42501');
  await assert.rejects(()=>db.exec(`update crm_private.whatsapp_bindings set approved=true`),e=>e.code==='42501');
  await assert.rejects(()=>db.exec(`select crm_whatsapp_claim()`),e=>e.code==='42501');
+ await assert.rejects(()=>db.query('select crm_whatsapp_dispatch_allowed($1,$2)',[randomUUID(),randomUUID()]),e=>e.code==='42501');
+ await assert.rejects(()=>db.query('select crm_private.whatsapp_actor_allowed($1,false)',[A]),e=>e.code==='42501');
  await as(null,'anon');await assert.rejects(()=>db.exec('select crm_whatsapp_read()'),e=>e.code==='42501');
  await as(null,'service_role');await assert.rejects(()=>command({action:'consent',client_id:1}),e=>e.code==='42501');
  await assert.rejects(()=>db.exec("update crm_whatsapp_outbox set state='sent'"),e=>e.code==='42501');
@@ -126,6 +129,53 @@ const m=new Module(path);m.paths=Module._nodeModulePaths(process.cwd());m._compi
 const api=m.exports;
 const env={WHATSAPP_API_ENABLED:'true',WHATSAPP_OUTBOUND_ENABLED:'true',WHATSAPP_DEPLOYMENT:'production',NODE_ENV:'production',WHATSAPP_GRAPH_VERSION:'v99.0',WHATSAPP_WORKER_BEARER:'synthetic-worker-secret-not-real-123456',WHATSAPP_SENDERS_JSON:JSON.stringify([{actor:A,alias:'own',phoneId:'123',token:'synthetic-token-not-a-real-credential'}])};
 const item={id:randomUUID(),lease:randomUUID(),owner_id:A,alias:'own',phone_id:'123',to:'15555550101',template:'appointment',language:'pt_BR',params:['Synthetic']};
+
+const revocations={
+ banned:`update auth.users set banned_until=now()+interval '1 day' where id='${A}'`,
+ disabled:`update user_roles set disabled_at=now() where id='${A}'`,
+ inactive:`update brokers set active=false where id='${A}'`,
+ deleted:`update auth.users set deleted_at=now() where id='${A}'`,
+ roleChanged:`update user_roles set role='visitor' where id='${A}'`,
+ missingBroker:`delete from brokers where id='${A}'`,
+};
+for(const [reason,mutation] of Object.entries(revocations)) {
+ for(const boundary of ['claim','dispatch']) test(`queued then ${reason}: ${boundary} denies service worker without session or provider send`,async()=>{
+  const h=await setup();try {
+   await h.db.exec('reset role');await h.db.exec(`update user_roles set role='broker' where id='${A}'`);
+   await h.as();await h.consent();await h.enqueue();
+   let sends=0;
+   if(boundary==='claim') {
+    await h.db.exec('reset role');await h.db.exec(mutation);
+    assert.equal(await h.claim(),null);
+   } else {
+    const c=await h.claim();assert.ok(c);
+    await h.db.exec('reset role');await h.db.exec(mutation);await h.as(null,'service_role');
+    const db={rpc:async(name,args)=>{
+     if(name==='crm_whatsapp_claim')return {data:c};
+     if(name==='crm_whatsapp_dispatch_allowed')return {data:(await h.db.query('select crm_whatsapp_dispatch_allowed($1,$2) r',[args.p_id,args.p_lease])).rows[0].r};
+     assert.equal(name,'crm_whatsapp_result');await h.result(c,args.p_state,args.p_provider_id);return {error:null};
+    }};
+    const response=await api.dispatchWorker(new Request('http://local',{headers:{Authorization:`Bearer ${env.WHATSAPP_WORKER_BEARER}`}}),env,db,async()=>{sends++;throw Error('forbidden');});
+    assert.equal((await response.json()).state,'failed');
+   }
+   assert.equal(sends,0);assert.equal(await h.claim(),null);
+   await h.db.exec('reset role');assert.equal((await h.db.query('select state from crm_whatsapp_outbox')).rows[0].state,'failed');
+  }finally{await h.db.close();}
+ });
+}
+test('active broker with expired ban passes real service claim and dispatch revalidation',async()=>{
+ const h=await setup();try {
+  await h.db.exec('reset role');await h.db.exec(`update user_roles set role='broker' where id='${A}'; update auth.users set banned_until=now()-interval '1 second'`);
+  await h.as();await h.consent();await h.enqueue();let sends=0;
+  const db={rpc:async(name,args)=>{
+   if(name==='crm_whatsapp_claim')return {data:await h.claim()};
+   if(name==='crm_whatsapp_dispatch_allowed')return {data:(await h.db.query('select crm_whatsapp_dispatch_allowed($1,$2) r',[args.p_id,args.p_lease])).rows[0].r};
+   await h.result({id:args.p_id,lease:args.p_lease},args.p_state,args.p_provider_id);return {error:null};
+  }};
+  const response=await api.dispatchWorker(new Request('http://local',{headers:{Authorization:`Bearer ${env.WHATSAPP_WORKER_BEARER}`}}),env,db,async()=>{sends++;return Response.json({messaging_product:'whatsapp',messages:[{id:'wamid.valid'}]});});
+  assert.equal((await response.json()).state,'sent');assert.equal(sends,1);assert.equal(await h.claim(),null);
+ }finally{await h.db.close();}
+});
 test('provider boundary: disabled default, preview/staging deny, actor and registered endpoint binding',async()=>{
  let calls=0;const noFetch=async()=>{calls++;throw Error('forbidden');};
  for(const e of [{},{...env,WHATSAPP_API_ENABLED:'false'},{...env,WHATSAPP_OUTBOUND_ENABLED:'false'},{...env,VERCEL_ENV:'preview'},{...env,WHATSAPP_DEPLOYMENT:'staging'},{...env,WHATSAPP_GRAPH_VERSION:'https://bad.invalid'}]) assert.equal((await api.deliver(item,e,noFetch)).state,'failed');
@@ -143,13 +193,16 @@ test('mock HTTP: fixed Graph host, credentials only headers, acceptance is sent 
 });
 test('worker strict bearer, independent activation, claim/result and unsaved-result truth',async()=>{
  let claims=0,sends=0,results=0;const req=(token=env.WHATSAPP_WORKER_BEARER)=>new Request('http://local/api',{method:'POST',headers:{Authorization:`Bearer ${token}`}});
- const db={rpc:async(name,args)=>{if(name==='crm_whatsapp_claim'){claims++;return {data:item};} results++;assert.equal(args.p_state,'unknown');return {error:null};}};
+ const db={rpc:async(name,args)=>{if(name==='crm_whatsapp_claim'){claims++;return {data:item};} if(name==='crm_whatsapp_dispatch_allowed')return {data:true}; results++;assert.equal(args.p_state,'unknown');return {error:null};}};
  const fetcher=async()=>{sends++;throw Error('ambiguous');};
  assert.equal((await api.dispatchWorker(req('wrong'),env,db,fetcher)).status,401);
  assert.equal((await api.dispatchWorker(req(),{...env,WHATSAPP_OUTBOUND_ENABLED:'false'},db,fetcher)).status,503);assert.equal(claims,0);
  const r=await api.dispatchWorker(req(),env,db,fetcher);assert.equal((await r.json()).state,'unknown');assert.equal(sends,1);assert.equal(results,1);
- const failedDb={rpc:async(name)=>name==='crm_whatsapp_claim'?{data:item}:{error:{code:'offline'}}};
+ const failedDb={rpc:async(name)=>name==='crm_whatsapp_claim'?{data:item}:name==='crm_whatsapp_dispatch_allowed'?{data:true}:{error:{code:'offline'}}};
  const unconfirmed=await api.dispatchWorker(req(),env,failedDb,fetcher);assert.equal(unconfirmed.status,503);assert.equal((await unconfirmed.json()).review_required,true);
+ const before=sends;let writes=0;
+ const unavailable={rpc:async(name)=>{if(name==='crm_whatsapp_claim')return {data:item};if(name==='crm_whatsapp_dispatch_allowed')return {error:{code:'offline'}};writes++;throw Error('unexpected result write');}};
+ assert.equal((await api.dispatchWorker(req(),env,unavailable,fetcher)).status,503);assert.equal(sends,before);assert.equal(writes,0);
  const disabled=await api.whatsappHandler(new Request('http://local'),{});assert.equal(disabled.status,503);assert.equal((await disabled.json()).pending_count,null);
 });
 test('API mocked auth/database: scoped GET, configuration mismatch, explicit POST, no credential response',async()=>{

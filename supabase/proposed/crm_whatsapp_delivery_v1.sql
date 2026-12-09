@@ -101,6 +101,19 @@ begin
  return result;
 end $$;
 
+-- Explicit actor lookup: service workers must not impersonate an auth session.
+create function crm_private.whatsapp_actor_allowed(actor uuid, institutional boolean) returns boolean
+language sql stable security definer set search_path='' as $$
+ select exists(select 1 from public.user_roles r join auth.users u on u.id=r.id
+ -- Older Auth schemas delete users physically and do not expose deleted_at.
+ where r.id=actor and r.disabled_at is null and (to_jsonb(u)->>'deleted_at') is null
+ and (u.banned_until is null or u.banned_until<=now())
+ and r.role::text in ('admin','manager','broker','corretor')
+ and (not institutional or r.role::text in ('admin','manager'))
+ and (r.role::text in ('admin','manager') or exists(select 1 from public.brokers b where b.id=r.id and b.active)))
+$$;
+revoke all on function crm_private.whatsapp_actor_allowed(uuid,boolean) from public,anon,authenticated,service_role;
+
 -- Service-only. Expired leases are never reclaimed: the remote send might have happened.
 create function public.crm_whatsapp_claim() returns jsonb
 language plpgsql security definer set search_path='' as $$
@@ -114,7 +127,7 @@ begin
  select * into c from public.clients where id=q.client_id for share;
  v_phone:=public.crm_normalize_client_phone(c.phone);
  if not b.approved or b.phone_id<>q.sender_phone_id or c.broker_id is distinct from q.owner_id or c.deleted_at is not null or v_phone is null
- or not exists(select 1 from public.user_roles ur where ur.id=q.owner_id and ur.disabled_at is null and ur.role::text in ('admin','manager','broker','corretor') and (b.scope='individual' or (b.institutional_role and ur.role::text in ('admin','manager'))))
+ or not crm_private.whatsapp_actor_allowed(q.owner_id,b.scope='institutional') or (b.scope='institutional' and not b.institutional_role)
  or not exists(select 1 from crm_private.whatsapp_consents s where s.actor_id=q.owner_id and s.client_id=q.client_id and s.alias=q.alias and s.granted and s.phone=v_phone and s.sender_phone_id=b.phone_id)
  or b.templates->q.template->q.language is distinct from to_jsonb(jsonb_array_length(q.params)) then
   update public.crm_whatsapp_outbox set state='failed',updated_at=now() where id=q.id;
@@ -124,6 +137,23 @@ begin
  insert into public.crm_whatsapp_events(outbox_id,owner_id,state) values(q.id,q.owner_id,'processing');
  return jsonb_build_object('id',q.id,'lease',l,'owner_id',q.owner_id,'alias',q.alias,'phone_id',b.phone_id,'to',v_phone,'template',q.template,'language',q.language,'params',q.params);
 end $$;
+
+-- A second, fail-closed check immediately before the worker's provider call.
+create function public.crm_whatsapp_dispatch_allowed(p_id uuid,p_lease uuid) returns boolean
+language sql security definer set search_path='' as $$
+ select exists(select 1 from public.crm_whatsapp_outbox q
+ join crm_private.whatsapp_bindings b on b.actor_id=q.owner_id and b.alias=q.alias
+ join public.clients c on c.id=q.client_id
+ join crm_private.whatsapp_consents s on s.actor_id=q.owner_id and s.client_id=q.client_id and s.alias=q.alias
+ where q.id=p_id and q.lease=p_lease and q.state='processing' and q.lease_until>now()
+ and crm_private.whatsapp_actor_allowed(q.owner_id,b.scope='institutional')
+ and b.approved and b.phone_id=q.sender_phone_id and (b.scope='individual' or b.institutional_role)
+ and c.broker_id=q.owner_id and c.deleted_at is null
+ and s.granted and s.phone=public.crm_normalize_client_phone(c.phone) and s.sender_phone_id=b.phone_id
+ and b.templates->q.template->q.language=to_jsonb(jsonb_array_length(q.params)))
+$$;
+revoke all on function public.crm_whatsapp_dispatch_allowed(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.crm_whatsapp_dispatch_allowed(uuid,uuid) to service_role;
 
 create function public.crm_whatsapp_result(p_id uuid,p_lease uuid,p_state text,p_provider_id text default null) returns void
 language plpgsql security definer set search_path='' as $$
